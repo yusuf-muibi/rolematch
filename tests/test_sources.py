@@ -7,17 +7,32 @@ from app.sources import jobicy, myjobmag, remotive
 from app.sources.base import SourceError
 
 
-def feed(*items, head='<?xml version="1.0" encoding="iso-8859-1"?>'):
-    return (head + '<rss version="2.0"><channel>' + "".join(items) + "</channel></rss>").encode()
+def field_page(*adverts):
+    cards = "".join(f'<li><h2><a href="{href}">{title}</a></h2></li>' for href, title in adverts)
+    return f"<html><h1>Jobs</h1><ul>{cards}</ul><a href='/job/not-a-card'>Other</a></html>"
 
 
-def advert(**changes):
-    tags = {"id": "101", "link": "https://www.myjobmag.com/a_fields.php?id=101",
-            "position": "Backend Engineer", "company": "Example Foods Ltd", "experience": "3 - 5 years",
-            "description": "Build APIs &amp; services", "working_hours": "Full Time", "salary": "",
-            "location": "Lagos", "region": "Lagos", "pubDate": "Mon, 21 Dec 2026 12:03:08",
-            "expiryDate": "Tue, 19 Jan 2027 00:00:00", **changes}
-    return "<item>" + "".join(f"<{k}><![CDATA[ {v} ]]></{k}>" for k, v in tags.items()) + "</item>"
+def advert_page(details=None, **changes):
+    posting = {"@context": "https://schema.org", "@type": "JobPosting",
+               "title": "Backend Engineer at Example Foods Ltd",
+               "hiringOrganization": {"@type": "Organization", "name": "Example Foods Ltd"},
+               "description": "&lt;p&gt;Build APIs &amp;amp; services&lt;/p&gt;",
+               "datePosted": "2026-12-21", "validThrough": "2027-01-19", **changes}
+    details = details or {"Job Type": "Full Time", "Experience": "3 - 5 years", "Location": "Lagos",
+                          "Salary Range": "₦300,000 - ₦400,000"}
+    rows = "".join(f"<li><span>{k}</span> <span>{v}</span></li>" for k, v in details.items())
+    return (f'<script type="application/ld+json">{json.dumps(posting)}</script>'
+            f'<ul class="job-key-info">{rows}</ul>')
+
+
+def myjobmag_site(adverts, pages, asked):
+    def handler(request):
+        asked.append(request.url.raw_path.decode())
+        if request.url.path.startswith("/jobs-by-field/"):
+            return httpx.Response(200, text=field_page(*adverts))
+        answer = pages.get(request.url.path.removeprefix("/job/"), 404)
+        return httpx.Response(answer) if isinstance(answer, int) else httpx.Response(200, text=answer)
+    return client(handler)
 
 
 def client(handler):
@@ -25,38 +40,48 @@ def client(handler):
 
 
 def test_myjobmag_reads_an_advert():
-    job = myjobmag.parse(feed(advert())).jobs[0]
+    job = myjobmag.parse_advert(advert_page(), "backend-engineer-example")
     assert (job.title, job.company, job.reach) == ("Backend Engineer", "Example Foods Ltd", "nigeria")
     assert job.description == "Build APIs & services"
-    assert job.years == (3, 5)
+    assert (job.years, job.salary) == ((3, 5), "₦300,000 - ₦400,000")
+    assert job.url == "https://www.myjobmag.com/job/backend-engineer-example"
     # Lagos time, and the closing day itself still counts.
-    assert job.posted_at.isoformat() == "2026-12-21T12:03:08+01:00"
     assert job.expires_at.isoformat() == "2027-01-20T00:00:00+01:00"
 
 
-def test_myjobmag_reads_naira_sign_despite_wrong_label():
-    assert "₦" in myjobmag.parse(feed(advert(salary="₦300,000"))).jobs[0].salary
+def test_myjobmag_opens_only_new_adverts_in_wanted_roles():
+    asked, slept = [], []
+    adverts = [("/job/backend-engineer-a", "Backend Engineer at A"), ("/job/data-analyst-b", "Data Analyst at B"),
+               ("/job/driver-c", "Driver at C"), ("/job/ai-engineer-d?ref=1", "AI Engineer at D"),
+               ("/apply-now/12", "Backend Engineer at E"), ("https://evil.example/x", "Backend Engineer at F")]
+    site = myjobmag_site(adverts, {"backend-engineer-a": advert_page(), "ai-engineer-d": advert_page()}, asked)
+    batch = myjobmag.fetch(site, lambda ids: {"data-analyst-b"} & set(ids), sleep=slept.append)
+    assert asked == [f"/jobs-by-field/{f}" for f in myjobmag.FIELDS] + ["/job/backend-engineer-a", "/job/ai-engineer-d"]
+    assert slept == [myjobmag.PAUSE] * 4
+    assert (batch.other_roles, batch.still_listed) == (1, {"data-analyst-b"})
 
 
-def test_one_broken_advert_does_not_lose_the_rest():
-    batch = myjobmag.parse(feed(advert(), advert(id="", company="X"), advert(pubDate="soon")))
-    assert (len(batch.jobs), batch.malformed) == (1, 2)
+def fetch_two(first, second):
+    adverts = [("/job/data-analyst-a", "Data Analyst at A"), ("/job/data-analyst-b", "Data Analyst at B")]
+    site = myjobmag_site(adverts, {"data-analyst-a": first, "data-analyst-b": second}, [])
+    return myjobmag.fetch(site, lambda ids: set(), sleep=lambda s: None)
 
 
-def test_links_to_other_sites_are_refused():
-    batch = myjobmag.parse(feed(advert(), advert(link="https://myjobmag.com.evil.example/x"),
-                                advert(link="javascript:alert(1)")))
-    assert (len(batch.jobs), batch.malformed) == (1, 2)
+@pytest.mark.parametrize("broken", [404, "<html>no data</html>", advert_page(title=""), advert_page(hiringOrganization=None)])
+def test_one_broken_advert_does_not_lose_the_rest(broken):
+    batch = fetch_two(advert_page(), broken)
+    assert (len(batch.jobs), batch.malformed) == (1, 1)
 
 
-@pytest.mark.parametrize("body", [
-    b"<html>Down for maintenance", feed(),
-    feed(advert(pubDate="soon")),
-    b'<!DOCTYPE x [<!ENTITY a "aaaa">]><rss><channel><item>&a;</item></channel></rss>',
-])
-def test_unusable_feed_is_an_error_not_an_empty_day(body):
+@pytest.mark.parametrize("first, second", [(advert_page(), 429), (advert_page(), 403), ("<html>", "<html>")])
+def test_myjobmag_stops_when_refused_or_changed(first, second):
     with pytest.raises(SourceError):
-        myjobmag.parse(body)
+        fetch_two(first, second)
+
+
+def test_an_empty_field_page_is_an_error_not_an_empty_day():
+    with pytest.raises(SourceError):
+        myjobmag.fetch(myjobmag_site([], {}, []), lambda ids: set(), sleep=lambda s: None)
 
 
 def jobicy_job(number, **changes):
@@ -77,7 +102,8 @@ def test_jobicy_follows_pages():
 
     batch = jobicy.fetch(client(handler), sleep=slept.append)
     assert [j.external_id for j in batch.jobs] == ["1", "2"]
-    assert asked == [{"count": "100"}, {"count": "100", "cursor": "abc"}]
+    assert asked == [{"count": "100", "geo": "anywhere,emea"},
+                     {"count": "100", "geo": "anywhere,emea", "cursor": "abc"}]
     assert slept == [jobicy.PAUSE]
     assert batch.jobs[0].salary == "USD 1,000 to 2,000 monthly"
 

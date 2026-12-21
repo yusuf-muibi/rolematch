@@ -1,14 +1,16 @@
 # Reads the real sites once, to prove the formats still match.
 # Not on every push: the sites limit how often they may be asked.
+# To run it again on a pull request, add the label "live".
 name: live
 on:
   pull_request:
-    types: [opened]
+    types: [opened, labeled]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   collect:
+    if: github.event.action != 'labeled' || github.event.label.name == 'live'
     runs-on: ubuntu-latest
     services:
       postgres:

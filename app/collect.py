@@ -118,6 +118,19 @@ def save(session, source, raw, role, now):
     return outcome
 
 
+def known_adverts(session, source, ids):
+    return set(session.scalars(select(Listing.external_id).where(
+        Listing.source == source.name, Listing.external_id.in_(ids))))
+
+
+def mark_seen(session, source, ids, now):
+    """Adverts still on the site, recognised without opening them again."""
+    for listing in session.scalars(select(Listing).where(
+            Listing.source == source.name, Listing.external_id.in_(ids))):
+        listing.last_seen_at = listing.job.last_seen_at = now
+    return len(ids)
+
+
 def save_safely(session, source, raw, role, now):
     """Two runs can meet the same job at once. The loser reads the winner's row."""
     for attempt in (1, 2):
@@ -136,8 +149,10 @@ def collect_one(session, source, client, now=None):
     result = Result(source.name, "ok")
     state = session.get(SourceState, source.name, populate_existing=True)
     try:
-        batch = source.fetch(client)
-        result.received, result.malformed = len(batch.jobs), batch.malformed
+        batch = source.fetch(client, lambda ids: known_adverts(session, source, ids))
+        result.received = len(batch.jobs) + len(batch.still_listed) + batch.other_roles
+        result.malformed, result.other_roles = batch.malformed, batch.other_roles
+        result.seen = mark_seen(session, source, batch.still_listed, now)
         for raw in batch.jobs:
             assert raw.reach in REACHES
             role = role_for(raw.title)

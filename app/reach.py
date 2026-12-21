@@ -66,6 +66,8 @@ def nigerian_board_reach(location, working_hours, description=""):
     """MyJobMag's Nigerian site: jobs are in Nigeria unless the advert says otherwise."""
     where = (location or "").strip()
     remote = re.search(r"\bremote\b", working_hours or "", re.I)
+    if where.lower() == "all":
+        where = "Nigeria, any state"
     if STATES.search(where) or NIGERIA.search(where):
         kind = "Remote or on site" if remote else "On site"
         return "nigeria", f"{kind} in {_shorten(where)}"

@@ -10,6 +10,7 @@ from ..text import one_line, plain
 from .base import Batch, RawJob, Source, SourceError, get, on_site, parse_each, required
 
 URL = "https://jobicy.com/api/jobs"
+PLACES = "anywhere,emea"  # The only places Jobicy lists that can include Nigeria.
 MAX_PAGES = 5
 PAUSE = 2.0
 
@@ -52,12 +53,12 @@ def load(body):
     return data, jobs
 
 
-def fetch(client, sleep=time.sleep):
+def fetch(client, known=None, sleep=time.sleep):
     total, cursor = Batch(), None
     for page in range(MAX_PAGES):
         if page:
             sleep(PAUSE)
-        params = {"count": 100, **({"cursor": cursor} if cursor else {})}
+        params = {"count": 100, "geo": PLACES, **({"cursor": cursor} if cursor else {})}
         data, jobs = load(get(client, URL, **params))
         batch = parse_each(jobs, parse_item)
         total.jobs += batch.jobs

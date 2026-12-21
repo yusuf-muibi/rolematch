@@ -25,6 +25,7 @@ def api(engine, monkeypatch):
             raw("2", title="Data Analyst", reach="open", location="Worldwide", expires_at=None,
                 posted_at=now - timedelta(days=1)),
             raw("3", title="AI Engineer", expires_at=now - timedelta(days=1)),
+            raw("5", title="AI Engineer", reach="closed", location="USA"),
             raw("4", title="100% Backend Developer", expires_at=None, posted_at=now - timedelta(days=90)),
         ), None, now)
     yield TestClient(app, headers={"Authorization": "Bearer test-key"})
@@ -38,14 +39,15 @@ def titles(response):
 
 def test_newest_open_jobs_first(api):
     assert titles(api.get("/api/jobs")) == ["Backend Engineer", "Data Analyst"]
-    assert api.get("/api/jobs?include_closed=true").json()["total"] == 4
+    assert api.get("/api/jobs?include_expired=true").json()["total"] == 4
+    assert titles(api.get("/api/jobs?reach=closed")) == ["AI Engineer"]
 
 
 def test_filters(api):
     assert titles(api.get("/api/jobs?role=data_analyst")) == ["Data Analyst"]
     assert titles(api.get("/api/jobs?reach=open&reach=check")) == ["Data Analyst"]
     assert titles(api.get("/api/jobs?q=example&limit=1&offset=1")) == ["Data Analyst"]
-    assert titles(api.get("/api/jobs?q=%25&include_closed=true")) == ["100% Backend Developer"]
+    assert titles(api.get("/api/jobs?q=%25&include_expired=true")) == ["100% Backend Developer"]
     assert api.get("/api/jobs?role=pilot").status_code == 422
 
 
@@ -68,5 +70,5 @@ def test_everything_private_needs_the_key(api, monkeypatch, path):
 def test_health_and_sources(api):
     assert api.get("/health", headers={"Authorization": ""}).json() == {"status": "ok"}
     states = {s["source"]: s for s in api.get("/api/sources").json()}
-    assert states["jobicy"]["last_received"] == 4
+    assert states["jobicy"]["last_received"] == 5
     assert states["remotive"]["last_visit"] is None

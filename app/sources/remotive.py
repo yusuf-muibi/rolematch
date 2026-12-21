@@ -33,7 +33,7 @@ def parse_item(item):
     )
 
 
-def fetch(client):
+def fetch(client, known=None):
     _, jobs = load(get(client, URL))
     return parse_each(jobs, parse_item)
 

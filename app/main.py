@@ -91,14 +91,14 @@ def health(db: Db):
 def list_jobs(db: Db, role: Role | None = None,
               reach: Annotated[list[Reach] | None, Query()] = None,
               q: Annotated[str, Query(max_length=100)] = "",
-              include_closed: bool = False,
+              include_expired: bool = False,
               limit: Annotated[int, Query(ge=1, le=100)] = 25,
               offset: Annotated[int, Query(ge=0, le=100_000)] = 0) -> JobPage:
-    filters = [] if include_closed else [still_open(utcnow())]
+    filters = [] if include_expired else [still_open(utcnow())]
     if role:
         filters.append(Job.role == role)
-    if reach:
-        filters.append(Job.reach.in_(reach))
+    # Jobs that shut Nigeria out appear only when asked for by name.
+    filters.append(Job.reach.in_(reach) if reach else Job.reach != "closed")
     if q.strip():
         filters.append(or_(Job.title.icontains(q.strip(), autoescape=True),
                            Job.company.icontains(q.strip(), autoescape=True)))

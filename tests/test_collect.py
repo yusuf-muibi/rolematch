@@ -24,7 +24,7 @@ def raw(number="1", **changes):
 
 
 def source(*jobs, name="jobicy", error=None):
-    def fetch(client):
+    def fetch(client, known):
         if error:
             raise error
         return Batch(list(jobs))
@@ -70,6 +70,17 @@ def test_limit_holds_even_after_a_failure(session):
     assert collect_one(session, source(raw()), None, NOW + HOUR / 2).status == "waiting"
     assert collect_one(session, source(raw()), None, NOW + HOUR).status == "ok"
     assert session.get(SourceState, "jobicy", populate_existing=True).last_error == ""
+
+
+def test_known_adverts_are_marked_as_still_listed(session):
+    collect_one(session, source(raw("1")), None, NOW)
+
+    def fetch(client, known):
+        return Batch(still_listed=known(["1", "2"]), other_roles=3)
+    again = replace(source(), fetch=fetch)
+    result = collect_one(session, again, None, NOW + HOUR)
+    assert (result.received, result.seen, result.other_roles) == (4, 1, 3)
+    assert session.scalar(select(Job.last_seen_at)) == NOW + HOUR
 
 
 def test_unexpected_errors_do_not_leak_details(session):

@@ -1,74 +1,119 @@
-"""MyJobMag's own published feed: https://www.myjobmag.com/feeds/
+"""MyJobMag's public field pages, read slowly.
 
-Only the feed is read. The site's pages are never crawled."""
+Its feeds were tried first, but they cover only the last few hours and miss some adverts.
+robots.txt is followed: no search pages, no links with a question mark, no apply links.
+Only adverts in the wanted roles are opened, and each one only once."""
+import json
 import re
+import time
 from datetime import datetime, timedelta, timezone
-from xml.etree.ElementTree import ParseError
+from urllib.parse import urljoin, urlsplit
 
-from defusedxml import DefusedXmlException
-from defusedxml.ElementTree import fromstring
+from bs4 import BeautifulSoup
 
 from ..reach import nigerian_board_reach
-from ..roles import years_from
+from ..roles import role_for, years_from
 from ..text import one_line, plain
-from .base import RawJob, Source, SourceError, get, on_site, parse_each, required
+from .base import Batch, RawJob, Source, SourceError, get, on_site, required
 
-URL = "https://www.myjobmag.com/aggregate_feed.xml"
-LAGOS = timezone(timedelta(hours=1))  # The feed gives no zone. Nigeria has no clock changes.
-
-
-def decode(body):
-    """The feed says iso-8859-1 but can carry UTF-8, so try that first."""
-    try:
-        text = body.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        text = body.decode("cp1252", errors="replace")
-    text = re.sub(r"^\s*<\?xml[^>]*\?>", "", text)
-    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", text)
+HOME = "https://www.myjobmag.com"
+FIELDS = ("information-technology", "research-data-analysis", "project-management")
+PAUSE = 4.0
+MAX_ADVERTS = 25  # The rest wait for the next visit.
+LAGOS = timezone(timedelta(hours=1))
+ADVERT_PATH = re.compile(r"/job/[a-z0-9][a-z0-9-]*")
+LABELS = ("Job Type", "Qualification", "Experience", "Location", "Job Field", "Salary Range")
 
 
-def when(value):
-    value = (value or "").strip()
-    if not value:
-        return None
-    return datetime.strptime(value.removesuffix(" GMT"), "%a, %d %b %Y %H:%M:%S").replace(tzinfo=LAGOS)
+def parse_field_page(body):
+    """Links and titles on one field page, as {slug: title}."""
+    found = {}
+    for link in BeautifulSoup(body, "html.parser").select("h2 a[href]"):
+        path = urlsplit(urljoin(HOME, link["href"])).path
+        if ADVERT_PATH.fullmatch(path):
+            found[path.removeprefix("/job/")] = one_line(link.get_text(" "), 500)
+    return found
 
 
-def parse_item(item):
-    def raw(tag):
-        return item.findtext(tag) or ""
+def _posting(soup):
+    """The JobPosting block that sites publish for search engines."""
+    for script in soup.find_all("script", type="application/ld+json"):
+        try:
+            data = json.loads(script.string or "", strict=False)
+        except ValueError:
+            continue
+        blocks = data if isinstance(data, list) else [data]
+        for block in blocks:
+            if isinstance(block, dict):
+                for item in [block, *(block.get("@graph") or [])]:
+                    if isinstance(item, dict) and item.get("@type") == "JobPosting":
+                        return item
+    raise ValueError("no job data on the page")
 
-    location = one_line(raw("location") or raw("region"), 500)
-    description = plain(raw("description"))
-    reach, reason = nigerian_board_reach(location, raw("working_hours"), description)
-    expires = when(raw("expiryDate"))
+
+def _day(value):
+    match = re.match(r"\d{4}-\d{2}-\d{2}", str(value or ""))
+    return datetime.fromisoformat(match.group()).replace(tzinfo=LAGOS) if match else None
+
+
+def parse_advert(body, slug):
+    soup = BeautifulSoup(body, "html.parser")
+    posting = _posting(soup)
+    details = {}
+    for row in soup.select("ul.job-key-info li"):
+        words = one_line(row.get_text(" "), 600)
+        for label in LABELS:
+            if words.lower().startswith(label.lower()):
+                details[label] = words[len(label):].strip(" :")
+    employer = posting.get("hiringOrganization")
+    company = one_line(employer.get("name") if isinstance(employer, dict) else employer, 200)
+    title = one_line(posting.get("title"), 300).removesuffix(f" at {company}")
+    location = details.get("Location", "")[:500]
+    # The description arrives as escaped HTML inside JSON, so it is cleaned twice.
+    description = plain(posting.get("description"))
+    if "<" in description:
+        description = plain(description)
+    reach, reason = nigerian_board_reach(location, details.get("Job Type"), description)
+    closes = _day(posting.get("validThrough"))
     return RawJob(
-        external_id=required(one_line(raw("id"), 100), "id"),
-        url=on_site(raw("link").strip(), "myjobmag.com"),
-        title=required(one_line(raw("position"), 300), "title"),
-        company=required(one_line(raw("company"), 200), "company"),
+        external_id=slug, url=on_site(f"{HOME}/job/{slug}", "myjobmag.com"),
+        title=required(title, "title"), company=required(company, "company"),
         location=location, reach=reach, reach_reason=reason, description=description,
-        posted_at=when(raw("pubDate")),
+        posted_at=_day(posting.get("datePosted")),
         # A closing date of the 19th includes the 19th.
-        expires_at=expires + timedelta(days=1) if expires else None,
-        years=years_from(raw("experience")),
-        salary=one_line(raw("salary"), 200),
+        expires_at=closes + timedelta(days=1) if closes else None,
+        years=years_from(details.get("Experience")),
+        salary=one_line(details.get("Salary Range"), 200),
     )
 
 
-def parse(body):
-    try:
-        root = fromstring(decode(body))
-    except (ParseError, DefusedXmlException, ValueError) as error:
-        raise SourceError("sent a feed that could not be read") from error
-    items = root.findall("./channel/item")
-    if not items:
-        raise SourceError("changed its format: the feed has no jobs")
-    return parse_each(items, parse_item)
+def fetch(client, known, sleep=time.sleep):
+    batch, found = Batch(), {}
+    for number, field in enumerate(FIELDS):
+        if number:
+            sleep(PAUSE)
+        page = parse_field_page(get(client, f"{HOME}/jobs-by-field/{field}"))
+        if not page:
+            raise SourceError(f"changed its format: no adverts on the {field} page")
+        found.update(page)
+
+    wanted = [slug for slug, title in found.items() if role_for(title.rsplit(" at ", 1)[0])]
+    batch.other_roles = len(found) - len(wanted)
+    batch.still_listed = known(wanted)
+    fresh = [slug for slug in wanted if slug not in batch.still_listed][:MAX_ADVERTS]
+    for slug in fresh:
+        sleep(PAUSE)
+        try:
+            batch.jobs.append(parse_advert(get(client, f"{HOME}/job/{slug}"), slug))
+        except (KeyError, ValueError, TypeError, AttributeError):
+            batch.malformed += 1
+        except SourceError as error:
+            if not error.gone:
+                raise
+            batch.malformed += 1
+    if fresh and not batch.jobs:
+        raise SourceError("changed its format: no advert could be read")
+    return batch
 
 
-def fetch(client):
-    return parse(get(client, URL))
-
-
-SOURCE = Source("myjobmag", "MyJobMag", "https://www.myjobmag.com", timedelta(hours=6), fetch)
+SOURCE = Source("myjobmag", "MyJobMag", HOME, timedelta(hours=6), fetch)

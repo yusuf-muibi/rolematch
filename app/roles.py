@@ -7,7 +7,7 @@ ROLES = {
         |artificial\ intelligence|mlops|computer\ vision)\b.*\b(engineer|developer|scientist|specialist|architect)
         |\b(engineer|developer|scientist|architect)\b.*\b(ai|ml|llm|nlp|machine\ learning)\b
         |\bdata\ scientist\b|\bmlops\b""",
-    "data_analyst": r"""\bdata\ (analyst|analytics|engineer|specialist)\b
+    "data_analyst": r"""\bdata\ (analytics|engineer|specialist)\b|\bdata\b[^,]*\banalyst\b
         |\b(bi|business\ intelligence|power\ ?bi|reporting|insights?|analytics)\ (analyst|developer|engineer|specialist)\b""",
     "business_analyst": r"\b(business|systems?|process|product)\b[^,]*\banalyst\b",
     "project_manager": r"""\b(project|programme|program|delivery)\ (manager|coordinator|co ordinator|lead|officer)\b
@@ -21,16 +21,20 @@ ROLES = {name: re.compile(p, re.X) for name, p in ROLES.items()}
 
 # Real job titles that share a word with a wanted role but are different work.
 NOT_WANTED = re.compile(
-    r"\b(construction|civil|site|building|quantity|architectural|solar|electrical|mechanical"
+    r"\b(construction|civil|site|firmware|mobile|building|quantity|architectural|solar|electrical|mechanical"
     r"|front ?end|android|ios|sales|account)\b"
 )
+TEACHING = re.compile(r"\b(professor|lecturer|teacher|tutor|instructor|trainer)\b")
 NOT_WANTED_FOR = {"project_manager": NOT_WANTED, "backend_engineer": NOT_WANTED,
+                  "ai_engineer": NOT_WANTED,
                   "business_analyst": re.compile(r"\b(sales|business development)\b")}
 
 
 def role_for(title):
     text = re.sub(r"[/\-–—_.()|]+", " ", str(title or "").lower())
     text = re.sub(r"\s+", " ", text)
+    if TEACHING.search(text):
+        return None
     for name, pattern in ROLES.items():
         if pattern.search(text):
             blocked = NOT_WANTED_FOR.get(name)

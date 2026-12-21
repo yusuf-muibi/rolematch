@@ -24,8 +24,8 @@ Finds jobs that fit a CV, explains the match and prepares applications for appro
 
 | Site | How it is read | Shortest gap between visits |
 |---|---|---|
-| [MyJobMag](https://www.myjobmag.com) | Its [published feed](https://www.myjobmag.com/feeds/), never its pages | 6 hours |
-| [Jobicy](https://jobicy.com) | Its [public API](https://jobicy.com/jobs-rss-feed) | 1 hour |
+| [MyJobMag](https://www.myjobmag.com) | Three public field pages, slowly. Its `robots.txt` is followed and each advert is opened once | 6 hours |
+| [Jobicy](https://jobicy.com) | Its [public API](https://jobicy.com/jobs-rss-feed), worldwide and EMEA jobs only | 1 hour |
 | [Remotive](https://remotive.com) | Its public API | 6 hours |
 
 Every job keeps its original link and names the site it came from. The API needs a key because this is a personal tool, not a public job board.
@@ -52,7 +52,7 @@ curl -H "Authorization: Bearer $ROLEMATCH_API_KEY" "localhost:8000/api/jobs?role
 | Endpoint | Returns |
 |---|---|
 | `GET /health` | Whether the app and its database are up. No key needed |
-| `GET /api/jobs` | Open jobs, newest first. Filters: `role`, `reach`, `q`, `include_closed`, `limit`, `offset` |
+| `GET /api/jobs` | Jobs still accepting applications, newest first. `closed` jobs appear only with `reach=closed`. Filters: `role`, `reach`, `q`, `include_expired`, `limit`, `offset` |
 | `GET /api/jobs/{id}` | One job with its full description |
 | `GET /api/sources` | When each site was last read, and any problem |
 

@@ -9,6 +9,10 @@ USER_AGENT = "rolematch/0.1 (personal job finder; +https://github.com/yusuf-muib
 class SourceError(Exception):
     """A site could not be read. The message is safe to store and show."""
 
+    def __init__(self, message, gone=False):
+        super().__init__(message)
+        self.gone = gone  # only this page was removed
+
 
 @dataclass
 class RawJob:
@@ -30,6 +34,8 @@ class RawJob:
 class Batch:
     jobs: list[RawJob] = field(default_factory=list)
     malformed: int = 0
+    other_roles: int = 0  # skipped by title before the advert was opened
+    still_listed: set[str] = field(default_factory=set)  # known adverts seen again, not reopened
 
 
 @dataclass(frozen=True)
@@ -38,7 +44,7 @@ class Source:
     credit: str
     homepage: str
     min_interval: timedelta
-    fetch: Callable
+    fetch: Callable  # (client, known) -> Batch, where known(ids) returns the ids already stored
 
 
 def get(client, url, **params):
@@ -46,7 +52,7 @@ def get(client, url, **params):
     try:
         with client.stream("GET", url, params=params or None) as response:
             if response.status_code != 200:
-                raise SourceError(f"answered with status {response.status_code}")
+                raise SourceError(f"answered with status {response.status_code}", gone=response.status_code in (404, 410))
             body = bytearray()
             for chunk in response.iter_bytes():
                 body += chunk

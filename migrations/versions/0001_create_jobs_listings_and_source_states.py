@@ -45,7 +45,7 @@ def upgrade():
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('job_id', sa.Integer(), nullable=False),
     sa.Column('source', sa.String(length=30), nullable=False),
-    sa.Column('external_id', sa.String(length=100), nullable=False),
+    sa.Column('external_id', sa.String(length=300), nullable=False),
     sa.Column('url', sa.String(length=1000), nullable=False),
     sa.Column('first_seen_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('last_seen_at', sa.DateTime(timezone=True), nullable=False),
