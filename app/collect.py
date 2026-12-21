@@ -1,0 +1,194 @@
+"""Collect jobs from every site. Run with: python -m app.collect"""
+import hashlib
+import logging
+import re
+import sys
+from dataclasses import dataclass
+
+import httpx
+from sqlalchemy import or_, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from .db import get_engine, utcnow
+from .models import Job, Listing, SourceState
+from .reach import REACHES
+from .roles import role_for
+from .sources import SOURCES
+from .sources.base import USER_AGENT, SourceError
+from .text import key
+
+log = logging.getLogger("rolematch.collect")
+COMPANY_ENDINGS = re.compile(r"\b(limited|ltd|plc|inc|llc|gmbh|corp|corporation|co|company|nigeria)\b")
+
+
+@dataclass
+class Result:
+    source: str
+    status: str  # ok, waiting or failed
+    received: int = 0
+    malformed: int = 0
+    other_roles: int = 0
+    new: int = 0
+    merged: int = 0
+    seen: int = 0
+    error: str = ""
+
+
+def fingerprint(raw):
+    """Same employer, same title, same place: the same opening on any site."""
+    company = key(raw.company)
+    company = " ".join(COMPANY_ENDINGS.sub(" ", company).split()) or company
+    place = key(raw.location) if raw.reach in ("nigeria", "relocation") else ""
+    text = "|".join((company, key(raw.title), raw.reach, place))
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def claim(session, source, now):
+    """Reserve this site's next visit. Two runs at once cannot both get it, and a
+    failed visit still counts, so a broken site is never hammered."""
+    if session.get(SourceState, source.name) is None:
+        try:
+            with session.begin_nested():
+                session.add(SourceState(source=source.name))
+        except IntegrityError:
+            pass  # another run created it first
+    claimed = session.execute(
+        update(SourceState)
+        .where(SourceState.source == source.name)
+        .where(or_(SourceState.last_started_at.is_(None),
+                   SourceState.last_started_at <= now - source.min_interval))
+        .values(last_started_at=now)
+        .execution_options(synchronize_session=False)
+    ).rowcount == 1
+    session.commit()
+    return claimed
+
+
+def _closing_date(job, raw, now, only_advert):
+    if only_advert:
+        return raw.expires_at  # follow the advert, even when it closes earlier
+    if raw.expires_at and job.expires_at:
+        return max(raw.expires_at, job.expires_at)
+    if raw.expires_at is None and job.expires_at and job.expires_at <= now:
+        return None  # advertised again after the old date passed
+    return job.expires_at or raw.expires_at
+
+
+def _refresh(job, raw, now, only_advert=False):
+    """Later adverts may extend a job or fill gaps, never wipe what is known."""
+    job.last_seen_at = now
+    job.expires_at = _closing_date(job, raw, now, only_advert)
+    if raw.posted_at and (job.posted_at is None or raw.posted_at > job.posted_at):
+        job.posted_at = raw.posted_at
+    if len(raw.description) > len(job.description):
+        job.description = raw.description
+    job.salary = job.salary or raw.salary
+    if job.years_min is None:
+        job.years_min, job.years_max = raw.years
+
+
+def save(session, source, raw, role, now):
+    """Store one advert. Returns new, merged or seen."""
+    listing = session.scalar(
+        select(Listing).where(Listing.source == source.name, Listing.external_id == raw.external_id)
+    )
+    if listing:
+        listing.last_seen_at, listing.url = now, raw.url
+        _refresh(listing.job, raw, now, only_advert=len(listing.job.listings) == 1)
+        return "seen"
+
+    mark = fingerprint(raw)
+    job = session.scalar(select(Job).where(Job.fingerprint == mark))
+    outcome = "merged" if job else "new"
+    if job:
+        _refresh(job, raw, now)
+    else:
+        job = Job(
+            fingerprint=mark, title=raw.title, company=raw.company, role=role,
+            reach=raw.reach, reach_reason=raw.reach_reason[:300], location=raw.location,
+            years_min=raw.years[0], years_max=raw.years[1], salary=raw.salary,
+            description=raw.description, posted_at=raw.posted_at, expires_at=raw.expires_at,
+            first_seen_at=now, last_seen_at=now,
+        )
+        session.add(job)
+    session.add(Listing(job=job, source=source.name, external_id=raw.external_id,
+                        url=raw.url, first_seen_at=now, last_seen_at=now))
+    session.flush()
+    return outcome
+
+
+def save_safely(session, source, raw, role, now):
+    """Two runs can meet the same job at once. The loser reads the winner's row."""
+    for attempt in (1, 2):
+        try:
+            with session.begin_nested():
+                return save(session, source, raw, role, now)
+        except IntegrityError:
+            if attempt == 2:
+                raise
+
+
+def collect_one(session, source, client, now=None):
+    now = now or utcnow()
+    if not claim(session, source, now):
+        return Result(source.name, "waiting")
+    result = Result(source.name, "ok")
+    state = session.get(SourceState, source.name, populate_existing=True)
+    try:
+        batch = source.fetch(client)
+        result.received, result.malformed = len(batch.jobs), batch.malformed
+        for raw in batch.jobs:
+            assert raw.reach in REACHES
+            role = role_for(raw.title)
+            if role is None:
+                result.other_roles += 1
+                continue
+            outcome = save_safely(session, source, raw, role, now)
+            setattr(result, outcome, getattr(result, outcome) + 1)
+        state.last_success_at, state.last_error = now, ""
+        state.last_received, state.last_malformed = result.received, result.malformed
+        session.commit()
+    except Exception as error:
+        session.rollback()
+        # Unexpected errors can quote adverts or connection details, so name only the type.
+        message = str(error) if isinstance(error, SourceError) else f"failed inside rolematch ({type(error).__name__})"
+        if not isinstance(error, SourceError):
+            log.exception("%s failed", source.name)
+        session.execute(update(SourceState).where(SourceState.source == source.name)
+                        .values(last_error=message[:500]))
+        session.commit()
+        return Result(source.name, "failed", error=message)
+    return result
+
+
+def make_client():
+    return httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=30, follow_redirects=True)
+
+
+def collect_all(engine=None, client=None):
+    results = []
+    with client or make_client() as http:
+        for source in SOURCES.values():
+            with Session(engine or get_engine()) as session:
+                results.append(collect_one(session, source, http))
+    return results
+
+
+def main():
+    logging.basicConfig(level=logging.INFO)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    results = collect_all()
+    for r in results:
+        if r.status == "ok":
+            print(f"{r.source}: {r.received} read, {r.new} new, {r.merged} duplicates merged, "
+                  f"{r.seen} already known, {r.other_roles} other roles, {r.malformed} unreadable")
+        elif r.status == "waiting":
+            print(f"{r.source}: skipped, visited too recently")
+        else:
+            print(f"{r.source}: {r.error}")
+    return 1 if any(r.status == "failed" for r in results) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

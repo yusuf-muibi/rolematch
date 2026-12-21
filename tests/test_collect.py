@@ -1,0 +1,128 @@
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import timedelta
+from threading import Barrier
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.collect import claim, collect_one
+from app.models import Job, Listing, SourceState
+from app.sources import SOURCES
+from app.sources.base import Batch, RawJob, Source, SourceError
+from tests.conftest import NOW
+
+HOUR = timedelta(hours=1)
+
+
+def raw(number="1", **changes):
+    return replace(RawJob(
+        external_id=number, url=f"https://jobicy.com/jobs/{number}", title="Backend Engineer",
+        company="Example Ltd", location="Lagos", reach="nigeria", reach_reason="On site in Lagos",
+        description="Build APIs", posted_at=NOW, expires_at=NOW + timedelta(days=10)), **changes)
+
+
+def source(*jobs, name="jobicy", error=None):
+    def fetch(client):
+        if error:
+            raise error
+        return Batch(list(jobs))
+    return Source(name, name, "https://example.com", HOUR, fetch)
+
+
+def count(session, model):
+    return session.scalar(select(func.count()).select_from(model))
+
+
+def test_running_again_adds_nothing(session):
+    first = collect_one(session, source(raw()), None, NOW)
+    second = collect_one(session, source(raw()), None, NOW + HOUR)
+    assert (first.new, second.new, second.seen) == (1, 0, 1)
+    assert (count(session, Job), count(session, Listing)) == (1, 1)
+
+
+def test_same_job_on_two_sites_is_one_job_with_two_links(session):
+    collect_one(session, source(raw("1")), None, NOW)
+    other = raw("77", title="Backend  engineer", company="EXAMPLE Limited", description="Build APIs in Python")
+    result = collect_one(session, source(other, name="myjobmag"), None, NOW)
+    assert result.merged == 1
+    job = session.scalar(select(Job))
+    assert [l.source for l in job.listings] == ["jobicy", "myjobmag"]
+    assert job.description == "Build APIs in Python"
+
+
+def test_same_title_in_another_city_or_for_other_countries_stays_separate(session):
+    collect_one(session, source(raw("1"), raw("2", location="Abuja"),
+                                raw("3", location="USA", reach="closed"),
+                                raw("4", location="Worldwide", reach="open")), None, NOW)
+    assert count(session, Job) == 4
+
+
+def test_other_roles_are_counted_not_stored(session):
+    result = collect_one(session, source(raw(title="Banker")), None, NOW)
+    assert (result.other_roles, count(session, Job)) == (1, 0)
+
+
+def test_limit_holds_even_after_a_failure(session):
+    failed = collect_one(session, source(error=SourceError("answered with status 500")), None, NOW)
+    assert (failed.status, failed.error) == ("failed", "answered with status 500")
+    assert collect_one(session, source(raw()), None, NOW + HOUR / 2).status == "waiting"
+    assert collect_one(session, source(raw()), None, NOW + HOUR).status == "ok"
+    assert session.get(SourceState, "jobicy", populate_existing=True).last_error == ""
+
+
+def test_unexpected_errors_do_not_leak_details(session):
+    result = collect_one(session, source(error=RuntimeError("password=hunter2")), None, NOW)
+    assert "hunter2" not in result.error
+    assert "hunter2" not in session.get(SourceState, "jobicy", populate_existing=True).last_error
+
+
+def test_a_failure_part_way_saves_nothing(session):
+    broken = raw("2", company=None)
+    assert collect_one(session, source(raw("1"), broken), None, NOW).status == "failed"
+    assert count(session, Job) == 0
+
+
+@pytest.mark.parametrize("second, expected", [
+    (raw("1", expires_at=NOW + timedelta(days=3)), timedelta(days=3)),   # same advert closes earlier
+    (raw("2", expires_at=NOW + timedelta(days=3)), timedelta(days=10)),  # another advert closes earlier
+    (raw("2", expires_at=NOW + timedelta(days=20)), timedelta(days=20)),
+    (raw("2", expires_at=None), timedelta(days=10)),
+])
+def test_closing_date(session, second, expected):
+    collect_one(session, source(raw("1")), None, NOW)
+    collect_one(session, source(second), None, NOW + HOUR)
+    assert session.scalar(select(Job.expires_at)) == NOW + expected
+
+
+def test_readvertised_after_closing_opens_again(session):
+    collect_one(session, source(raw("1")), None, NOW)
+    collect_one(session, source(raw("2", expires_at=None)), None, NOW + timedelta(days=30))
+    assert session.scalar(select(Job.expires_at)) is None
+
+
+def together(engine, work, times):
+    if engine.dialect.name != "postgresql":
+        pytest.skip("needs PostgreSQL")
+    barrier = Barrier(times)
+
+    def run(number):
+        with Session(engine) as session:
+            barrier.wait()
+            return work(session, number)
+    with ThreadPoolExecutor(times) as pool:
+        return list(pool.map(run, range(times)))
+
+
+def test_only_one_of_many_runs_may_visit_a_site(engine):
+    wins = together(engine, lambda s, n: claim(s, SOURCES["remotive"], NOW), 8)
+    assert sum(wins) == 1
+
+
+def test_two_sites_finding_the_same_job_at_once(engine):
+    names = ["jobicy", "myjobmag", "remotive"]
+    results = together(engine, lambda s, n: collect_one(s, source(raw(str(n)), name=names[n]), None, NOW), 3)
+    assert [r.status for r in results] == ["ok"] * 3
+    with Session(engine) as session:
+        assert (count(session, Job), count(session, Listing)) == (1, 3)
