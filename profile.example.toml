@@ -1,0 +1,24 @@
+# An invented person, to show the format.
+# Copy this to private/profile.toml, which git ignores, and describe your own CV there.
+# Leave out your name, phone number and email. The file is refused if it has extra settings.
+
+degree = "bachelor"  # none, diploma, bachelor, master or doctorate
+
+# Roles you want, best liked first, with your years of experience in each.
+[[roles]]
+name = "backend_engineer"
+years = 3
+
+[[roles]]
+name = "data_analyst"
+years = 1.5
+
+# strong: could be tested on it today. working: have used it. learning: studying it.
+# The names rolematch knows are in app/skills.py.
+[skills]
+Python = "strong"
+FastAPI = "strong"
+PostgreSQL = "working"
+Docker = "working"
+Git = "strong"
+"Power BI" = "learning"

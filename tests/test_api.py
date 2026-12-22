@@ -59,7 +59,7 @@ def test_every_job_credits_its_source(api):
     assert api.get("/api/jobs/99999999999999").status_code == 404
 
 
-@pytest.mark.parametrize("path", ["/api/jobs", "/api/jobs/1", "/api/sources"])
+@pytest.mark.parametrize("path", ["/api/jobs", "/api/jobs/1", "/api/jobs/1/match", "/api/matches", "/api/sources"])
 def test_everything_private_needs_the_key(api, monkeypatch, path):
     for header in ("", "Bearer wrong", "Bearer ", "Bearer é"):
         assert api.get(path, headers={"Authorization": header.encode()}).status_code == 401
@@ -72,3 +72,31 @@ def test_health_and_sources(api):
     states = {s["source"]: s for s in api.get("/api/sources").json()}
     assert states["jobicy"]["last_received"] == 5
     assert states["remotive"]["last_visit"] is None
+
+
+def test_matches_best_first(api, monkeypatch):
+    monkeypatch.setenv("ROLEMATCH_PROFILE", "profile.example.toml")
+    page = api.get("/api/matches").json()
+    assert [j["title"] for j in page["jobs"]] == ["Backend Engineer", "Data Analyst"]
+    best = page["jobs"][0]
+    assert best["match"]["score"] == sum(p["points"] for p in best["match"]["parts"])
+    assert best["links"][0]["credit"] == "Jobicy"
+    assert api.get(f"/api/jobs/{best['id']}/match").json() == best["match"]
+    assert api.get("/api/jobs/999999/match").status_code == 404
+
+    assert api.get(f"/api/matches?min_score={best['match']['score']}").json()["total"] == 1
+    second = api.get("/api/matches?limit=1&offset=1").json()
+    assert second["total"] == 2 and titles_of(second) == ["Data Analyst"]
+    closed = api.get("/api/matches?reach=closed").json()["jobs"]
+    assert [j["match"]["score"] <= 20 for j in closed] == [True]
+
+
+def titles_of(page):
+    return [j["title"] for j in page["jobs"]]
+
+
+def test_matches_without_a_profile_say_what_to_do(api, monkeypatch, tmp_path):
+    monkeypatch.setenv("ROLEMATCH_PROFILE", str(tmp_path / "none.toml"))
+    response = api.get("/api/matches")
+    assert response.status_code == 503 and "profile.example.toml" in response.json()["detail"]
+    assert api.get("/api/jobs").status_code == 200

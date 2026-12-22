@@ -1,10 +1,17 @@
 # Reads the real sites once, to prove the formats still match.
 # Not on every push: the sites limit how often they may be asked.
-# To run it again on a pull request, add the label "live".
+# On a pull request it runs only when the code that reads the sites changed.
+# To run it again there, add the label "live".
 name: live
 on:
   pull_request:
     types: [opened, labeled]
+    paths:
+      - app/sources/**
+      - app/collect.py
+      - app/text.py
+      - app/reach.py
+      - app/roles.py
   workflow_dispatch:
 permissions:
   contents: read
