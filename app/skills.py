@@ -11,7 +11,7 @@ SKILLS = {
     "Java": ("language", r"\bjava\b"),
     "JavaScript": ("language", r"\bjavascript\b|\bjs\b"),
     "TypeScript": ("language", r"\btypescript\b"),
-    "Go": ("language", r"\b[Gg]olang\b|(?<=[\w,/(] )Go\b(?=\s*[,/);.]|\s+(?:or|and|developer|engineer|programming|services?)\b|$)|(?<=/)Go\b"),
+    "Go": ("language", r"\b[Gg]olang\b|^\W*Go\b(?=\s*[,/])|(?<=[\w,/(] )Go\b(?=\s*[,/);.]|\s+(?:or|and|developer|engineer|programming|services?)\b|$)|(?<=/)Go\b"),
     "C#": ("language", r"\bc#|\.net\b"),
     "C++": ("language", r"\bc\+\+"),
     "PHP": ("language", r"\bphp\b|\blaravel\b"),
