@@ -2,7 +2,7 @@
 
 Finds jobs that fit a CV, explains the match and prepares applications for approval. Nothing is sent without the user approving it.
 
-**Status: in progress.** Collecting and scoring jobs work. The dashboard and application drafts come next.
+**Status: in progress.** Collecting jobs, scoring them and the web dashboard work. Application drafts come next.
 
 ## What works now
 
@@ -11,7 +11,12 @@ Finds jobs that fit a CV, explains the match and prepares applications for appro
 * Joins the same job found on several sites into one, keeping every link.
 * Scores each job out of 100 against a CV profile, and shows the matches, the gaps and the reason for every point.
 * Respects each site's limit on visits, even after a restart, a crash or two runs at once.
-* Serves the results through a private API.
+* Shows the matches in a private web dashboard that works on a phone, with search and filters.
+* Serves the same results through a private API.
+
+![The dashboard with invented jobs, best fit first](docs/dashboard.png)
+
+The picture shows invented jobs scored against the invented person in `profile.example.toml`.
 
 | Mark | Meaning |
 |---|---|
@@ -70,8 +75,12 @@ python -m app.collect     # read the sites
 python -m app.report      # see what was found
 mkdir -p private && cp profile.example.toml private/profile.toml   # then describe your own CV in it
 python -m app.match       # see the best matches and why
-uvicorn app.main:app      # start the API
+uvicorn app.main:app      # start the dashboard and the API
 ```
+
+Open <http://localhost:8000> and sign in with your `ROLEMATCH_API_KEY`. Each job page shows where every point came from, what you have, the gaps and a link to the original advert.
+
+The API takes the same key:
 
 ```bash
 curl -H "Authorization: Bearer $ROLEMATCH_API_KEY" "localhost:8000/api/jobs?role=backend_engineer&reach=nigeria&reach=open"
@@ -79,6 +88,7 @@ curl -H "Authorization: Bearer $ROLEMATCH_API_KEY" "localhost:8000/api/jobs?role
 
 | Endpoint | Returns |
 |---|---|
+| `GET /` | The dashboard. Asks for the key once, then remembers the browser for 7 days |
 | `GET /health` | Whether the app and its database are up. No key needed |
 | `GET /api/jobs` | Jobs still accepting applications, newest first. `closed` jobs appear only with `reach=closed`. Filters: `role`, `reach`, `q`, `include_expired`, `limit`, `offset` |
 | `GET /api/jobs/{id}` | One job with its full description |
@@ -103,9 +113,14 @@ Tests use invented adverts and never contact the sites. They run on SQLite by de
 * The location rules read English phrases. When unsure they say `check`, not `open`.
 * Changing a rule affects new jobs only. Jobs already stored keep their mark.
 
+* The first page after a restart is slow with many jobs, because every advert is read again. With 1,500 long invented adverts it took about 6 seconds, then about 0.1.
+* The dashboard is for one person. It has one key and no accounts.
+
 ## Privacy
 
 CVs, contact details and API keys stay out of this repository. Your profile lives in `private/`, which git ignores. It holds only roles, years, skills and degree, and a file with anything else in it is refused. Scores are worked out when asked for and never stored.
+
+The browser cookie holds a signed end date, not the key. Signing out clears it from that browser, and changing the key ends every session. Away from your own computer the cookie needs HTTPS. The pages run no scripts and load nothing from other sites.
 
 ## License
 

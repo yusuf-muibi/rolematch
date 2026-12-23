@@ -5,8 +5,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.collect import collect_one
-from app.db import utcnow
-from app.main import app, get_session
+from app.db import get_session, utcnow
+from app.main import app
 from tests.test_collect import raw, source
 
 

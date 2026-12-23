@@ -1,14 +1,14 @@
-import os
-import secrets
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import func, select, text
-from sqlalchemy.orm import Session
 
-from .db import get_engine, utcnow
+from . import web
+from .auth import require_key
+from .db import Db, utcnow
 from .match import Match, rank, score
 from .models import Job, SourceState
 from .profile import Profile, ProfileError, load_profile
@@ -16,25 +16,11 @@ from .queries import job_filters, open_jobs
 from .sources import SOURCES
 
 app = FastAPI(title="rolematch", docs_url=None, redoc_url=None, openapi_url=None)
+app.mount("/static", StaticFiles(directory=web.HERE / "static"))
+app.include_router(web.router)
 
 Role = Literal["backend_engineer", "ai_engineer", "data_analyst", "business_analyst", "project_manager"]
 Reach = Literal["nigeria", "open", "check", "closed", "relocation"]
-
-
-def require_key(authorization: Annotated[str, Header()] = ""):
-    expected = os.environ.get("ROLEMATCH_API_KEY", "")
-    if not expected:
-        raise HTTPException(503, "The API key is not configured")
-    if not secrets.compare_digest(authorization.encode(), f"Bearer {expected}".encode()):
-        raise HTTPException(401, "Invalid or missing API key", {"WWW-Authenticate": "Bearer"})
-
-
-def get_session():
-    with Session(get_engine()) as session:
-        yield session
-
-
-Db = Annotated[Session, Depends(get_session)]
 
 
 class Link(BaseModel):
