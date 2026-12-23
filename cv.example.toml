@@ -1,0 +1,37 @@
+# An invented person, to show the format.
+# Copy this to private/cv.toml, which git ignores, and write your own true facts there.
+# Drafts repeat these lines word for word, so write each one as you would want an employer to read it.
+
+name = "Ada Example"
+contact = ["ada@example.com"]  # printed under your name, one per line. Leave out what you do not want to share
+
+# Your jobs, latest first. Start each fact with what you did: Built, Led, Reduced.
+# skills is optional. Use it for skills the sentence shows but does not name (names are in app/skills.py).
+[[work]]
+title = "Backend Developer"
+company = "Example Pay"
+
+[[work.facts]]
+did = "Built a payments API in Python and FastAPI that handles 2,000 orders a day"
+skills = ["REST APIs"]
+
+[[work.facts]]
+did = "Moved the order database to PostgreSQL with no lost records"
+
+[[work]]
+title = "Junior Data Analyst"
+company = "Example Foods"
+
+[[work.facts]]
+did = "Replaced a weekly spreadsheet with a SQL report used by three branches"
+
+[[projects]]
+name = "Shelf"
+link = "https://example.com/shelf"
+
+[[projects.facts]]
+did = "Packaged a book lending app with Docker so that anyone can run it with one command"
+
+[[education]]
+award = "BSc in Computer Science"
+school = "Example University"

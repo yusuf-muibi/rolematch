@@ -11,7 +11,9 @@ from sqlalchemy import select
 
 from .auth import (COOKIE, SESSION_SECONDS, api_key, cookie_settings, new_session, require_session, same,
                    session_is_valid)
+from .cv import CVError, load_cv
 from .db import Db, utcnow
+from .draft import write_draft
 from .match import rank, score
 from .models import Job, SourceState
 from .profile import ProfileError, load_profile
@@ -137,9 +139,26 @@ def dashboard(request: Request, db: Db, role: str = "", reach: str = "", q: str 
                 newer=link(current - 1) if current > 1 else "", older=link(current + 1) if current < pages else "")
 
 
+def find(db, job_id):
+    return db.get(Job, job_id) if 0 < job_id < 2**31 else None
+
+
+@private.get("/jobs/{job_id:int}/draft")
+def draft_page(request: Request, job_id: int, db: Db):
+    job = find(db, job_id)
+    if job is None:
+        return page(request, "missing.html", 404)
+    draft, problem = None, ""
+    try:
+        draft = write_draft(job, load_profile(), load_cv())
+    except (ProfileError, CVError) as error:
+        problem = str(error)
+    return page(request, "draft.html", job=job, draft=draft, problem=problem)
+
+
 @private.get("/jobs/{job_id:int}")
 def job_page(request: Request, job_id: int, db: Db):
-    job = db.get(Job, job_id) if 0 < job_id < 2**31 else None
+    job = find(db, job_id)
     if job is None:
         return page(request, "missing.html", 404)
     profile, problem = my_profile()

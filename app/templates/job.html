@@ -17,6 +17,7 @@
   {% for l in job.listings %}
   <a class="button" href="{{ l.url }}" target="_blank" rel="noopener noreferrer">Open on {{ sources[l.source].credit }}</a>
   {% endfor %}
+  {% if not ended %}<a class="button plain" href="/jobs/{{ job.id }}/draft">Draft an application</a>{% endif %}
 </p>
 
 {% if match %}

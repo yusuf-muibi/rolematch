@@ -59,7 +59,7 @@ def test_every_job_credits_its_source(api):
     assert api.get("/api/jobs/99999999999999").status_code == 404
 
 
-@pytest.mark.parametrize("path", ["/api/jobs", "/api/jobs/1", "/api/jobs/1/match", "/api/matches", "/api/sources"])
+@pytest.mark.parametrize("path", ["/api/jobs", "/api/jobs/1", "/api/jobs/1/match", "/api/jobs/1/draft", "/api/matches", "/api/sources"])
 def test_everything_private_needs_the_key(api, monkeypatch, path):
     for header in ("", "Bearer wrong", "Bearer ", "Bearer é"):
         assert api.get(path, headers={"Authorization": header.encode()}).status_code == 401

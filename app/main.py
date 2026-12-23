@@ -8,7 +8,9 @@ from sqlalchemy import func, select, text
 
 from . import web
 from .auth import require_key
+from .cv import CV, CVError, load_cv
 from .db import Db, utcnow
+from .draft import Draft, write_draft
 from .match import Match, rank, score
 from .models import Job, SourceState
 from .profile import Profile, ProfileError, load_profile
@@ -116,6 +118,19 @@ def get_job(job: Annotated[Job, Depends(find_job)]) -> JobDetail:
 def get_match(job: Annotated[Job, Depends(find_job)],
               profile: Annotated[Profile, Depends(get_profile)]) -> Match:
     return score(job, profile)
+
+
+def get_cv():
+    try:
+        return load_cv()
+    except CVError as error:
+        raise HTTPException(503, str(error)) from None
+
+
+@app.get("/api/jobs/{job_id}/draft", dependencies=[Depends(require_key)])
+def get_draft(job: Annotated[Job, Depends(find_job)], profile: Annotated[Profile, Depends(get_profile)],
+              cv: Annotated[CV, Depends(get_cv)]) -> Draft:
+    return write_draft(job, profile, cv)
 
 
 @app.get("/api/matches", dependencies=[Depends(require_key)])

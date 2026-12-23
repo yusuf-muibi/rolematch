@@ -6,5 +6,6 @@ __pycache__/
 # Personal documents never belong in this repository.
 private/
 profile.toml
+cv.toml
 *.pdf
 *.docx
