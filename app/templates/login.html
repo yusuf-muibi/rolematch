@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Sign in, rolematch{% endblock %}
+{% block body %}
+<main class="login">
+  <h1>rolematch</h1>
+  <p>Enter your private key to see your matches.</p>
+  <form method="post" action="/login">
+    <label for="key">Private key</label>
+    <input id="key" name="key" type="password" autocomplete="current-password" maxlength="500" required autofocus
+           {% if problem %}aria-invalid="true" aria-describedby="problem"{% endif %}>
+    {% if problem %}<p class="problem" id="problem" role="alert">{{ problem }}</p>{% endif %}
+    <button>Sign in</button>
+  </form>
+</main>
+{% endblock %}

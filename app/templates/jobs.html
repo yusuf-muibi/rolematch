@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% from "parts.html" import bar %}
+{% block title %}Your matches, rolematch{% endblock %}
+{% block main %}
+{% if problem %}<p class="notice" role="status"><strong>Jobs are not scored.</strong> {{ problem }}</p>{% endif %}
+<h1>{% if problem %}Open jobs{% else %}Your matches{% endif %}</h1>
+
+<form class="filters" method="get" action="/">
+  <label>Search
+    <input type="search" name="q" value="{{ chosen.q }}" maxlength="100" placeholder="Title or company"></label>
+  <label>Role
+    <select name="role">
+      <option value="">All roles</option>
+      {% for value, name in role_names.items() %}
+      <option value="{{ value }}"{% if chosen.role == value %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select></label>
+  <label>Where
+    <select name="reach">
+      <option value="">All but closed</option>
+      {% for value, name in reach_names.items() %}
+      <option value="{{ value }}"{% if chosen.reach == value %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select></label>
+  {% if not problem %}
+  <label>Score
+    <select name="min_score">
+      <option value="">Any</option>
+      {% if chosen.min_score and chosen.min_score not in scores %}
+      <option value="{{ chosen.min_score }}" selected>{{ chosen.min_score }} or more</option>
+      {% endif %}
+      {% for value in scores %}
+      <option value="{{ value }}"{% if chosen.min_score == value %} selected{% endif %}>{{ value }} or more</option>
+      {% endfor %}
+    </select></label>
+  {% endif %}
+  <button>Show</button>
+</form>
+
+<p class="count">{{ total }} {{ "job" if total == 1 else "jobs" }}, {{ "newest" if problem else "best fit" }} first
+  {%- if filtered %}. <a href="/">Clear filters</a>{% endif %}</p>
+
+{% if jobs %}
+<ol class="jobs">
+  {% for job, match in jobs %}
+  <li>
+    {% if match %}
+    <div class="score">
+      <span class="figure"><span class="hidden">Score </span>{{ match.score }}<span class="hidden"> out of 100</span></span>
+      {{ bar(match.score, 100) }}
+      {% if match.certainty == "low" %}<span class="unsure">Low certainty</span>{% endif %}
+    </div>
+    {% endif %}
+    <div class="about">
+      <h2><a href="/jobs/{{ job.id }}">{{ job.title }}</a></h2>
+      <p>{{ job.company }}{% if job.location %}, {{ job.location }}{% endif %}</p>
+      <p class="facts">
+        <span class="reach {{ job.reach }}">{{ reach_names[job.reach] }}</span>
+        {% if job.expires_at %}<span>Closes {{ job.expires_at | last_day }}</span>
+        {% elif job.posted_at %}<span>Posted {{ job.posted_at | day }}</span>{% endif %}
+        <span>From {% for l in job.listings %}{{ sources[l.source].credit }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+      </p>
+      {% if match %}
+      <p class="skills"><b>Has</b> <span>{{ match.matches | map(attribute="skill") | join(", ") or "Nothing found" }}</span></p>
+      {% set needed = match.gaps | selectattr("required") | map(attribute="skill") | list %}
+      <p class="skills"><b>Gaps</b> <span>{{ needed | join(", ") or "None required" }}</span></p>
+      {% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ol>
+{% elif filtered %}
+<p class="empty">No open job fits these filters.</p>
+{% else %}
+<p class="empty">No open jobs yet. Run <code>python -m app.collect</code> to read the job sites.</p>
+{% endif %}
+
+{% if pages > 1 %}
+<nav class="pages" aria-label="Pages">
+  {% if newer %}<a href="{{ newer }}" rel="prev">Previous</a>{% endif %}
+  <span>Page {{ current }} of {{ pages }}</span>
+  {% if older %}<a href="{{ older }}" rel="next">Next</a>{% endif %}
+</nav>
+{% endif %}
+
+<footer>
+  {% for visit in visits %}
+  <p><a href="{{ visit.homepage }}" rel="noopener noreferrer">{{ visit.credit }}</a>
+    {{ "read " ~ visit.read if visit.read else "not read yet" }}
+    {%- if visit.error %}. <span class="problem">Last problem: {{ visit.error }}</span>{% endif %}</p>
+  {% endfor %}
+</footer>
+{% endblock %}

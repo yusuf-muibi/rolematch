@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{% block title %}rolematch{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+{% block body %}
+<header class="top">
+  <a class="name" href="/">rolematch</a>
+  <form method="post" action="/logout"><button class="quiet">Sign out</button></form>
+</header>
+<main>{% block main %}{% endblock %}</main>
+{% endblock %}
+</body>
+</html>

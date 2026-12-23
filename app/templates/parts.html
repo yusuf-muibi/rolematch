@@ -1,0 +1,1 @@
+{% macro bar(points, out_of) %}<svg class="bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="6"/><rect class="fill" width="{{ (100 * points / out_of) | round(1) }}" height="6"/></svg>{% endmacro %}

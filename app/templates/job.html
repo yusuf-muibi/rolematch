@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "parts.html" import bar %}
+{% block title %}{{ job.title }}, rolematch{% endblock %}
+{% block main %}
+<p class="back"><a href="/">All matches</a></p>
+<h1>{{ job.title }}</h1>
+<p class="company">{{ job.company }}{% if job.location %}, {{ job.location }}{% endif %}</p>
+<p class="facts">
+  <span class="reach {{ job.reach }}">{{ reach_names[job.reach] }}</span>
+  <span>{{ role_names[job.role] }}</span>
+  {% if job.salary %}<span>{{ job.salary }}</span>{% endif %}
+  {% if job.posted_at %}<span>Posted {{ job.posted_at | day }}</span>{% endif %}
+  {% if job.expires_at %}<span>{{ "Closed" if ended else "Closes" }} {{ job.expires_at | last_day }}</span>{% endif %}
+</p>
+{% if ended %}<p class="notice">This job no longer accepts applications.</p>{% endif %}
+<p class="links">
+  {% for l in job.listings %}
+  <a class="button" href="{{ l.url }}" target="_blank" rel="noopener noreferrer">Open on {{ sources[l.source].credit }}</a>
+  {% endfor %}
+</p>
+
+{% if match %}
+<section aria-labelledby="why">
+  <h2 id="why">{{ match.score }} out of 100</h2>
+  {% if match.certainty == "low" %}<p>Low certainty: the advert says little about skills or years, so read it yourself.</p>{% endif %}
+  {% for warning in match.warnings %}<p class="notice">{{ warning }}</p>{% endfor %}
+  <table>
+    <thead><tr><th scope="col">Part</th><th scope="col">Points</th><th scope="col">Why</th></tr></thead>
+    <tbody>
+      {% for part in match.parts %}
+      <tr><th scope="row">{{ part.name | capitalize }}</th>
+        <td class="points">{{ part.points }} of {{ part.out_of }} {{ bar(part.points, part.out_of) }}</td>
+        <td>{{ part.reason }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="columns">
+    <div><h3>You have</h3>
+      {% if match.matches %}<ul>{% for m in match.matches %}
+        <li>{{ m.skill }} <small>{{ m.level }}{% if m.shown_by != m.skill %}, shown by {{ m.shown_by }}{% endif %}{% if not m.required %}, optional{% endif %}</small></li>
+      {% endfor %}</ul>{% else %}<p>Nothing found.</p>{% endif %}</div>
+    <div><h3>Gaps</h3>
+      {% if match.gaps %}<ul>{% for g in match.gaps %}
+        <li>{{ g.skill }}{% if not g.required %} <small>optional</small>{% endif %}</li>
+      {% endfor %}</ul>{% else %}<p>None found.</p>{% endif %}</div>
+  </div>
+</section>
+{% else %}
+<p class="notice"><strong>This job is not scored.</strong> {{ problem }}</p>
+{% endif %}
+
+<section aria-labelledby="advert">
+  <h2 id="advert">The advert</h2>
+  <div class="advert">{{ job.description or "The site gave no description." }}</div>
+</section>
+{% endblock %}

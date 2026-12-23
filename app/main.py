@@ -1,38 +1,26 @@
-import os
-import secrets
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from sqlalchemy import func, or_, select, text
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import func, select, text
 
-from .db import get_engine, utcnow
+from . import web
+from .auth import require_key
+from .db import Db, utcnow
+from .match import Match, rank, score
 from .models import Job, SourceState
+from .profile import Profile, ProfileError, load_profile
+from .queries import job_filters, open_jobs
 from .sources import SOURCES
 
 app = FastAPI(title="rolematch", docs_url=None, redoc_url=None, openapi_url=None)
+app.mount("/static", StaticFiles(directory=web.HERE / "static"))
+app.include_router(web.router)
 
 Role = Literal["backend_engineer", "ai_engineer", "data_analyst", "business_analyst", "project_manager"]
 Reach = Literal["nigeria", "open", "check", "closed", "relocation"]
-STALE_AFTER = timedelta(days=45)  # for adverts that give no closing date
-
-
-def require_key(authorization: Annotated[str, Header()] = ""):
-    expected = os.environ.get("ROLEMATCH_API_KEY", "")
-    if not expected:
-        raise HTTPException(503, "The API key is not configured")
-    if not secrets.compare_digest(authorization.encode(), f"Bearer {expected}".encode()):
-        raise HTTPException(401, "Invalid or missing API key", {"WWW-Authenticate": "Bearer"})
-
-
-def get_session():
-    with Session(get_engine()) as session:
-        yield session
-
-
-Db = Annotated[Session, Depends(get_session)]
 
 
 class Link(BaseModel):
@@ -66,16 +54,20 @@ class JobPage(BaseModel):
     jobs: list[JobSummary]
 
 
+class ScoredJob(JobSummary):
+    match: Match
+
+
+class MatchPage(BaseModel):
+    total: int
+    jobs: list[ScoredJob]
+
+
 def as_dict(job):
     data = {c.name: getattr(job, c.name) for c in Job.__table__.columns}
     data["links"] = [{"source": l.source, "credit": SOURCES[l.source].credit, "url": l.url}
                      for l in job.listings]
     return data
-
-
-def still_open(now):
-    return or_(Job.expires_at > now,
-               Job.expires_at.is_(None) & (func.coalesce(Job.posted_at, Job.first_seen_at) > now - STALE_AFTER))
 
 
 @app.get("/health")
@@ -94,29 +86,50 @@ def list_jobs(db: Db, role: Role | None = None,
               include_expired: bool = False,
               limit: Annotated[int, Query(ge=1, le=100)] = 25,
               offset: Annotated[int, Query(ge=0, le=100_000)] = 0) -> JobPage:
-    filters = [] if include_expired else [still_open(utcnow())]
-    if role:
-        filters.append(Job.role == role)
-    # Jobs that shut Nigeria out appear only when asked for by name.
-    filters.append(Job.reach.in_(reach) if reach else Job.reach != "closed")
-    if q.strip():
-        filters.append(or_(Job.title.icontains(q.strip(), autoescape=True),
-                           Job.company.icontains(q.strip(), autoescape=True)))
-    total = db.scalar(select(func.count()).select_from(Job).where(*filters))
-    jobs = db.scalars(
-        select(Job).where(*filters).options(selectinload(Job.listings))
-        .order_by(func.coalesce(Job.posted_at, Job.first_seen_at).desc(), Job.id.desc())
-        .limit(limit).offset(offset)
-    )
+    filters = dict(role=role, reach=reach, q=q, include_expired=include_expired)
+    now = utcnow()
+    total = db.scalar(select(func.count()).select_from(Job).where(*job_filters(now, **filters)))
+    jobs = db.scalars(open_jobs(now, **filters).limit(limit).offset(offset))
     return JobPage(total=total, jobs=[JobSummary(**as_dict(j)) for j in jobs])
 
 
-@app.get("/api/jobs/{job_id}", dependencies=[Depends(require_key)])
-def get_job(job_id: int, db: Db) -> JobDetail:
+def find_job(job_id: int, db: Db):
     job = db.get(Job, job_id) if 0 < job_id < 2**31 else None
     if job is None:
         raise HTTPException(404, "Job not found")
+    return job
+
+
+def get_profile():
+    try:
+        return load_profile()  # read each time, so an edited profile counts at once
+    except ProfileError as error:
+        raise HTTPException(503, str(error)) from None
+
+
+@app.get("/api/jobs/{job_id}", dependencies=[Depends(require_key)])
+def get_job(job: Annotated[Job, Depends(find_job)]) -> JobDetail:
     return JobDetail(**as_dict(job))
+
+
+@app.get("/api/jobs/{job_id}/match", dependencies=[Depends(require_key)])
+def get_match(job: Annotated[Job, Depends(find_job)],
+              profile: Annotated[Profile, Depends(get_profile)]) -> Match:
+    return score(job, profile)
+
+
+@app.get("/api/matches", dependencies=[Depends(require_key)])
+def list_matches(db: Db, profile: Annotated[Profile, Depends(get_profile)],
+                 role: Role | None = None,
+                 reach: Annotated[list[Reach] | None, Query()] = None,
+                 min_score: Annotated[int, Query(ge=0, le=100)] = 0,
+                 limit: Annotated[int, Query(ge=1, le=100)] = 25,
+                 offset: Annotated[int, Query(ge=0, le=100_000)] = 0) -> MatchPage:
+    """Best fit first. Scores are worked out here, so they always follow the latest profile."""
+    ranked = [(job, match) for job, match in rank(db.scalars(open_jobs(utcnow(), role=role, reach=reach)), profile)
+              if match.score >= min_score]
+    return MatchPage(total=len(ranked), jobs=[ScoredJob(**as_dict(job), match=match)
+                                              for job, match in ranked[offset:offset + limit]])
 
 
 @app.get("/api/sources", dependencies=[Depends(require_key)])

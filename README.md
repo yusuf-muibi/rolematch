@@ -2,15 +2,21 @@
 
 Finds jobs that fit a CV, explains the match and prepares applications for approval. Nothing is sent without the user approving it.
 
-**Status: in progress.** Collecting jobs works. Scoring, the dashboard and application drafts come next.
+**Status: in progress.** Collecting jobs, scoring them and the web dashboard work. Application drafts come next.
 
 ## What works now
 
 * Reads jobs from three sites and keeps the five kinds of role I am looking for: backend engineer, AI engineer, data analyst, business analyst and project manager.
 * Marks whether someone in Nigeria can take each job, and shows the words in the advert that decided it.
 * Joins the same job found on several sites into one, keeping every link.
+* Scores each job out of 100 against a CV profile, and shows the matches, the gaps and the reason for every point.
 * Respects each site's limit on visits, even after a restart, a crash or two runs at once.
-* Serves the results through a private API.
+* Shows the matches in a private web dashboard that works on a phone, with search and filters.
+* Serves the same results through a private API.
+
+![The dashboard with invented jobs, best fit first](docs/dashboard.png)
+
+The picture shows invented jobs scored against the invented person in `profile.example.toml`.
 
 | Mark | Meaning |
 |---|---|
@@ -19,6 +25,31 @@ Finds jobs that fit a CV, explains the match and prepares applications for appro
 | `check` | Remote, but the advert is unclear or contradicts itself |
 | `closed` | Remote, but limited to other places |
 | `relocation` | On site in another country |
+
+## How a job is scored
+
+| Part | Points | Full marks when |
+|---|---|---|
+| Skills | 50 | You are strong in every skill the advert names. Optional ones count half |
+| Experience | 25 | You have the years it asks for in that kind of role |
+| Role | 10 | It is the first role on your list |
+| Reach | 10 | Someone in Nigeria can take it |
+| Degree | 5 | You hold the lowest degree it accepts, or it asks for none |
+
+The rules are plain and use no AI, so the same advert and profile always get the same score. "Python, Go or Java" counts as one request that any of the three meets. Knowing PostgreSQL counts as knowing SQL, and the result says so. A job closed to Nigeria never passes 20. When an advert says too little, the skills part stays near the middle and the result is marked `low` certainty.
+
+```
+ 61  Senior Backend Engineer (Python), Example 2 Ltd
+     Has:  Python, REST APIs, FastAPI, Docker, PostgreSQL
+     Gaps: Go, AWS, Kubernetes, Terraform, Kafka or RabbitMQ, Large language models (optional), RAG (optional)
+     21/50 skills: You have 5 of the 12 skills named
+     15/25 experience: Wants 5 years (stated in the advert), you have 3
+     10/10 role: Number 1 on your list of roles
+     10/10 reach: On site in Lagos
+      5/5  degree: No degree is asked for
+```
+
+This example uses an invented advert and the invented person in `profile.example.toml`.
 
 ## Where the jobs come from
 
@@ -42,8 +73,14 @@ export ROLEMATCH_API_KEY=$(python -c "import secrets; print(secrets.token_urlsaf
 alembic upgrade head
 python -m app.collect     # read the sites
 python -m app.report      # see what was found
-uvicorn app.main:app      # start the API
+mkdir -p private && cp profile.example.toml private/profile.toml   # then describe your own CV in it
+python -m app.match       # see the best matches and why
+uvicorn app.main:app      # start the dashboard and the API
 ```
+
+Open <http://localhost:8000> and sign in with your `ROLEMATCH_API_KEY`. Each job page shows where every point came from, what you have, the gaps and a link to the original advert.
+
+The API takes the same key:
 
 ```bash
 curl -H "Authorization: Bearer $ROLEMATCH_API_KEY" "localhost:8000/api/jobs?role=backend_engineer&reach=nigeria&reach=open"
@@ -51,9 +88,12 @@ curl -H "Authorization: Bearer $ROLEMATCH_API_KEY" "localhost:8000/api/jobs?role
 
 | Endpoint | Returns |
 |---|---|
+| `GET /` | The dashboard. Asks for the key once, then remembers the browser for 7 days |
 | `GET /health` | Whether the app and its database are up. No key needed |
 | `GET /api/jobs` | Jobs still accepting applications, newest first. `closed` jobs appear only with `reach=closed`. Filters: `role`, `reach`, `q`, `include_expired`, `limit`, `offset` |
 | `GET /api/jobs/{id}` | One job with its full description |
+| `GET /api/matches` | Open jobs with their scores, best first. Filters: `role`, `reach`, `min_score`, `limit`, `offset` |
+| `GET /api/jobs/{id}/match` | The score for one job, with matches and gaps |
 | `GET /api/sources` | When each site was last read, and any problem |
 
 ## Tests
@@ -67,12 +107,20 @@ Tests use invented adverts and never contact the sites. They run on SQLite by de
 ## Known limits
 
 * Roles are chosen from the job title alone, so an unusual title can be missed.
+* Scoring knows the skills listed in `app/skills.py`. It cannot see any other skill in an advert.
+* The scoring rules were tested on invented adverts written in the style of real ones, not yet on a large set of real adverts.
+* A score is a guide to what to read first, not a forecast of being hired.
 * The location rules read English phrases. When unsure they say `check`, not `open`.
 * Changing a rule affects new jobs only. Jobs already stored keep their mark.
 
+* The first page after a restart is slow with many jobs, because every advert is read again. With 1,500 long invented adverts it took about 6 seconds, then about 0.1.
+* The dashboard is for one person. It has one key and no accounts.
+
 ## Privacy
 
-CVs, contact details and API keys stay out of this repository.
+CVs, contact details and API keys stay out of this repository. Your profile lives in `private/`, which git ignores. It holds only roles, years, skills and degree, and a file with anything else in it is refused. Scores are worked out when asked for and never stored.
+
+The browser cookie holds a signed end date, not the key. Signing out clears it from that browser, and changing the key ends every session. Away from your own computer the cookie needs HTTPS. The pages run no scripts and load nothing from other sites.
 
 ## License
 

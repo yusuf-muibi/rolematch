@@ -5,5 +5,6 @@ __pycache__/
 *.db
 # Personal documents never belong in this repository.
 private/
+profile.toml
 *.pdf
 *.docx

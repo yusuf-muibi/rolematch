@@ -1,9 +1,11 @@
 import os
 from datetime import datetime, timezone
 from functools import lru_cache
+from typing import Annotated
 
+from fastapi import Depends
 from sqlalchemy import DateTime, create_engine
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, Session
 from sqlalchemy.types import TypeDecorator
 
 
@@ -50,3 +52,11 @@ def database_url():
 @lru_cache
 def get_engine():
     return create_engine(database_url(), pool_pre_ping=True, hide_parameters=True)
+
+
+def get_session():
+    with Session(get_engine()) as session:
+        yield session
+
+
+Db = Annotated[Session, Depends(get_session)]
