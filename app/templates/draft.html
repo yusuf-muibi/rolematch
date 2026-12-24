@@ -1,25 +1,22 @@
 {% extends "base.html" %}
+{% from "parts.html" import text_fields %}
 {% block title %}Draft for {{ job.title }}, rolematch{% endblock %}
 {% block main %}
 <p class="back"><a href="/jobs/{{ job.id }}">Back to the job</a></p>
 <h1>Draft for {{ job.title }}</h1>
 <p class="company">{{ job.company }}</p>
 {% if draft %}
-<p>Every claim comes from your own files. Edit the text here, then copy it. Edits are not saved and nothing is sent.</p>
+<p>Every claim comes from your own files. Edit the text, then save it as a draft or approve it. rolematch never sends anything: once approved, you send it yourself.</p>
 <section class="notice" aria-label="Check first">
   <strong>Check first</strong>
   <ul>{% for check in draft.checks %}<li>{{ check }}</li>{% endfor %}</ul>
 </section>
-<div class="draft">
-  <label for="subject">Email subject</label>
-  <input id="subject" value="{{ draft.subject }}">
-  <label for="email">Email</label>
-  <textarea id="email" rows="16">
-{{ draft.email }}</textarea>
-  <label for="letter">Cover letter</label>
-  <textarea id="letter" rows="26">
-{{ draft.cover_letter }}</textarea>
-</div>
+<form class="draft" method="post" action="/jobs/{{ job.id }}/draft">
+  {{ text_fields(draft) }}
+  {# The Enter key presses the first button, so approving must never be first. #}
+  <p class="actions"><button class="quiet" name="approve" value="">Save as draft</button>
+    <button name="approve" value="yes">Save and approve</button></p>
+</form>
 {% else %}
 <p class="notice"><strong>No draft yet.</strong> {{ problem }}</p>
 {% endif %}

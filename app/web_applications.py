@@ -1,0 +1,134 @@
+"""The pages where the user approves an application and records what happened to it."""
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import RedirectResponse
+
+from . import applications
+from .applications import ApplicationError, Conflict
+from .auth import require_session
+from .cv import CVError, load_cv
+from .db import Db, utcnow
+from .draft import write_follow_up
+from .models import Application
+from .web import STATUS_NAMES, find, page, templates
+
+EVENT_NAMES = {**STATUS_NAMES, "draft": "Saved as a draft", "applied": "Sent, waiting for an answer",
+               "followed_up": "Followed up"}
+GROUPS = {"draft": "Waiting for your approval", "approved": "Approved, ready for you to send",
+          "interview": "Interviews", "offer": "Offers", "applied": "Waiting for an answer",
+          "rejected": "Finished", "withdrawn": "Finished"}
+
+templates.env.globals.update(event_names=EVENT_NAMES)
+router = APIRouter(include_in_schema=False, dependencies=[Depends(require_session)])
+Text = Annotated[str, Form()]
+
+
+def texts(subject: Text = "", email: Text = "", cover_letter: Text = ""):
+    return {"subject": subject, "email": email, "cover_letter": cover_letter}
+
+
+Texts = Annotated[dict, Depends(texts)]
+
+
+def version_in(value):
+    return int(value) if value.isascii() and value.isdigit() and len(value) < 10 else 0
+
+
+def day_in(value):
+    if not value.strip():
+        return None
+    try:
+        return date.fromisoformat(value.strip())
+    except ValueError:
+        raise ApplicationError("That day is not a date.") from None
+
+
+def load(db, application_id):
+    return db.get(Application, application_id) if 0 < application_id < 2**31 else None
+
+
+def show(request, a, status=200, problem="", text=None, unsaved=None):
+    now, today = utcnow(), applications.today()
+    due, reminder = applications.is_due(a, today), None
+    if due and a.status == "applied":
+        try:
+            reminder = write_follow_up(a.job, a.subject, a.applied_on, load_cv())
+        except CVError:
+            pass  # the reminder still shows, only without suggested words
+    return page(request, "application.html", status, a=a, job=a.job, text=text or a, unsaved=unsaved, problem=problem,
+                due=due, reminder=reminder, today=today, steps=applications.next_steps(a),
+                waiting=a.status in applications.WAITING,
+                ended=a.job.expires_at is not None and a.job.expires_at <= now)
+
+
+def change(request, db, application_id, work, text=None):
+    """Do one change and go back to the page, or explain on the page why it was not done."""
+    a = load(db, application_id)
+    if a is None:
+        return page(request, "missing.html", 404)
+    try:
+        work(a)
+    except ApplicationError as error:
+        clash = isinstance(error, Conflict)
+        db.refresh(a)
+        problem = f"{error} Nothing was saved. Check it below and try again." if clash else str(error)
+        keep = text if text and a.status == "draft" and not clash else None
+        return show(request, a, 409 if clash else 422, problem, text=keep, unsaved=None if keep else text)
+    return RedirectResponse(f"/applications/{application_id}", 303)
+
+
+@router.get("/applications")
+def list_page(request: Request, db: Db):
+    today = applications.today()
+    groups = {name: [] for name in ["Follow up now", *GROUPS.values()]}
+    for a in db.scalars(applications.listed()):
+        groups["Follow up now" if applications.is_due(a, today) else GROUPS[a.status]].append(a)
+    return page(request, "applications.html", groups=[(name, items) for name, items in groups.items() if items])
+
+
+@router.get("/applications/{application_id:int}")
+def application_page(request: Request, application_id: int, db: Db):
+    a = load(db, application_id)
+    return show(request, a) if a else page(request, "missing.html", 404)
+
+
+@router.post("/jobs/{job_id:int}/draft")
+def save_new(request: Request, job_id: int, db: Db, text: Texts, approve: Text = ""):
+    job = find(db, job_id)
+    if job is None:
+        return page(request, "missing.html", 404)
+    try:
+        a = applications.create(db, job, **text, approve=approve == "yes")
+    except Conflict as error:
+        return show(request, applications.for_job(db, job_id), 409, str(error), unsaved=text)
+    except ApplicationError as error:
+        return page(request, "draft.html", 422, job=job, draft={**text, "checks": [str(error)]}, problem="")
+    return RedirectResponse(f"/applications/{a.id}", 303)
+
+
+@router.post("/applications/{application_id:int}/text")
+def save_text(request: Request, application_id: int, db: Db, text: Texts, version: Text = "", approve: Text = ""):
+    return change(request, db, application_id, lambda a: applications.edit(
+        db, a, version_in(version), **text, approve=approve == "yes"), text)
+
+
+@router.post("/applications/{application_id:int}/status")
+def save_status(request: Request, application_id: int, db: Db, version: Text = "", status: Text = "",
+                note: Text = "", on: Text = ""):
+    return change(request, db, application_id, lambda a: applications.move(
+        db, a, version_in(version), status, note=note, on=day_in(on)))
+
+
+@router.post("/applications/{application_id:int}/follow-up")
+def save_follow_up(request: Request, application_id: int, db: Db, version: Text = "", action: Text = "",
+                   note: Text = "", on: Text = ""):
+    def work(a):
+        if action == "done":
+            return applications.followed_up(db, a, version_in(version), note)
+        day = None if action == "none" else day_in(on)
+        if action != "none" and day is None:
+            raise ApplicationError("Choose a day first.")
+        applications.plan_follow_up(db, a, version_in(version), day)
+    return change(request, db, application_id, work)

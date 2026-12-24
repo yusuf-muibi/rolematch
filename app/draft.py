@@ -1,5 +1,5 @@
 """Writes an email and a cover letter for one job from the CV facts. No AI, so nothing can be made up:
-every claim is a line from private/cv.toml or private/profile.toml. Nothing is sent or stored.
+every claim is a line from private/cv.toml or private/profile.toml. Nothing is sent.
 
 Print one with: python -m app.draft JOB_NUMBER"""
 import argparse
@@ -128,6 +128,17 @@ def write_draft(job, profile, cv):
         checks.append("Your CV facts show these but your profile does not list them: " + ", ".join(unlisted))
     checks += match.warnings
     return Draft(subject=f"Application for {job.title}: {cv.name}", email=email, cover_letter=letter, checks=checks)
+
+
+def write_follow_up(job, subject, applied_on, cv):
+    """(subject, text) of a short, polite reminder about an application already sent."""
+    text = "\n\n".join([
+        "Dear Hiring Team,",
+        f"I applied for the {job.title} position at {job.company or 'your company'} on "
+        f"{applied_on.day} {applied_on:%B %Y}. I am still interested and would like to ask if there is any news. "
+        "Please tell me if you need anything else from me.",
+        "\n".join(["Kind regards,", cv.name, *cv.contact])])
+    return f"Following up: {subject}", text
 
 
 def main(argv=None):

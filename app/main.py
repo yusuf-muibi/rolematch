@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -6,13 +6,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import func, select, text
 
-from . import web
+from . import applications, web, web_applications
 from .auth import require_key
 from .cv import CV, CVError, load_cv
 from .db import Db, utcnow
 from .draft import Draft, write_draft
 from .match import Match, rank, score
-from .models import Job, SourceState
+from .models import Application, Job, SourceState
 from .profile import Profile, ProfileError, load_profile
 from .queries import job_filters, open_jobs
 from .sources import SOURCES
@@ -20,9 +20,11 @@ from .sources import SOURCES
 app = FastAPI(title="rolematch", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=web.HERE / "static"))
 app.include_router(web.router)
+app.include_router(web_applications.router)
 
 Role = Literal["backend_engineer", "ai_engineer", "data_analyst", "business_analyst", "project_manager"]
 Reach = Literal["nigeria", "open", "check", "closed", "relocation"]
+Status = Literal["draft", "approved", "applied", "interview", "offer", "rejected", "withdrawn"]
 
 
 class Link(BaseModel):
@@ -63,6 +65,31 @@ class ScoredJob(JobSummary):
 class MatchPage(BaseModel):
     total: int
     jobs: list[ScoredJob]
+
+
+class ApplicationSummary(BaseModel):
+    id: int
+    job_id: int
+    title: str
+    company: str
+    status: Status
+    approved_at: datetime | None
+    applied_on: date | None
+    follow_up_on: date | None
+    follow_up_due: bool
+
+
+class Event(BaseModel):
+    kind: str
+    note: str
+    at: datetime
+
+
+class ApplicationDetail(ApplicationSummary):
+    subject: str
+    email: str
+    cover_letter: str
+    history: list[Event]
 
 
 def as_dict(job):
@@ -131,6 +158,30 @@ def get_cv():
 def get_draft(job: Annotated[Job, Depends(find_job)], profile: Annotated[Profile, Depends(get_profile)],
               cv: Annotated[CV, Depends(get_cv)]) -> Draft:
     return write_draft(job, profile, cv)
+
+
+def as_summary(application):
+    return dict(id=application.id, job_id=application.job_id, title=application.job.title,
+                company=application.job.company, status=application.status, approved_at=application.approved_at,
+                applied_on=application.applied_on, follow_up_on=application.follow_up_on,
+                follow_up_due=applications.is_due(application, applications.today()))
+
+
+# Reading only. Approving is a decision for a person, so it happens in the browser and has no endpoint here.
+@app.get("/api/applications", dependencies=[Depends(require_key)])
+def list_applications(db: Db, status: Status | None = None, due: bool = False) -> list[ApplicationSummary]:
+    query = applications.listed(status=status, due_on=applications.today() if due else None)
+    return [ApplicationSummary(**as_summary(a)) for a in db.scalars(query)]
+
+
+@app.get("/api/applications/{application_id}", dependencies=[Depends(require_key)])
+def get_application(application_id: int, db: Db) -> ApplicationDetail:
+    found = db.get(Application, application_id) if 0 < application_id < 2**31 else None
+    if found is None:
+        raise HTTPException(404, "Application not found")
+    return ApplicationDetail(**as_summary(found), subject=found.subject, email=found.email,
+                             cover_letter=found.cover_letter,
+                             history=[Event(kind=e.kind, note=e.note, at=e.at) for e in found.events])
 
 
 @app.get("/api/matches", dependencies=[Depends(require_key)])

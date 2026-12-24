@@ -9,13 +9,14 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 
+from . import applications
 from .auth import (COOKIE, SESSION_SECONDS, api_key, cookie_settings, new_session, require_session, same,
                    session_is_valid)
 from .cv import CVError, load_cv
 from .db import Db, utcnow
 from .draft import write_draft
 from .match import rank, score
-from .models import Job, SourceState
+from .models import Application, Job, SourceState
 from .profile import ProfileError, load_profile
 from .queries import open_jobs
 from .sources import SOURCES
@@ -29,6 +30,10 @@ ROLE_NAMES = {
 REACH_NAMES = {
     "nigeria": "In Nigeria", "open": "Remote, open to Nigeria", "check": "Remote, check first",
     "relocation": "On site abroad", "closed": "Closed to Nigeria",
+}
+STATUS_NAMES = {
+    "draft": "Draft", "approved": "Approved", "applied": "Applied", "interview": "Interview", "offer": "Offer",
+    "rejected": "Turned down", "withdrawn": "Withdrawn",
 }
 SCORES = (40, 60, 80)
 HEADERS = {
@@ -59,8 +64,9 @@ def ago(then, now):
 
 
 templates = Jinja2Templates(directory=HERE / "templates")
-templates.env.filters.update(day=day, last_day=last_day)
-templates.env.globals.update(role_names=ROLE_NAMES, reach_names=REACH_NAMES, sources=SOURCES, scores=SCORES)
+templates.env.filters.update(day=day, last_day=last_day, local_day=lambda at: day(applications.local(at)))
+templates.env.globals.update(role_names=ROLE_NAMES, reach_names=REACH_NAMES, sources=SOURCES, scores=SCORES,
+                             status_names=STATUS_NAMES)
 
 router = APIRouter(include_in_schema=False)
 private = APIRouter(include_in_schema=False, dependencies=[Depends(require_session)])
@@ -134,7 +140,11 @@ def dashboard(request: Request, db: Db, role: str = "", reach: str = "", q: str 
                "read": ago(states[s.name].last_success_at, now)
                if s.name in states and states[s.name].last_success_at else "",
                "error": states[s.name].last_error if s.name in states else ""} for s in SOURCES.values()]
-    return page(request, "jobs.html", jobs=found[(current - 1) * PER_PAGE:current * PER_PAGE], total=len(found),
+    shown = found[(current - 1) * PER_PAGE:current * PER_PAGE]
+    statuses = dict(db.execute(select(Application.job_id, Application.status)
+                               .where(Application.job_id.in_([job.id for job, _ in shown]))).all())
+    due = len(db.scalars(applications.listed(due_on=applications.today())).all())
+    return page(request, "jobs.html", jobs=shown, statuses=statuses, due=due, total=len(found),
                 chosen=chosen, filtered=bool(kept), problem=problem, visits=visits, current=current, pages=pages,
                 newer=link(current - 1) if current > 1 else "", older=link(current + 1) if current < pages else "")
 
@@ -148,6 +158,9 @@ def draft_page(request: Request, job_id: int, db: Db):
     job = find(db, job_id)
     if job is None:
         return page(request, "missing.html", 404)
+    saved = applications.for_job(db, job_id)
+    if saved:
+        return RedirectResponse(f"/applications/{saved.id}", 303)
     draft, problem = None, ""
     try:
         draft = write_draft(job, load_profile(), load_cv())
@@ -164,7 +177,7 @@ def job_page(request: Request, job_id: int, db: Db):
     profile, problem = my_profile()
     ended = job.expires_at is not None and job.expires_at <= utcnow()
     return page(request, "job.html", job=job, match=score(job, profile) if profile else None,
-                problem=problem, ended=ended)
+                problem=problem, ended=ended, application=applications.for_job(db, job_id))
 
 
 router.include_router(private)
