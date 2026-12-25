@@ -214,7 +214,8 @@ def test_dates_in_words():
 def test_requirements_that_are_not_recognised_are_shown_safely(web, add):
     advert = "Requirements\nPython, Git, FastAPI and Docker\n3 years of experience\nSAP, Salesforce and HubSpot<b>X</b>"
     add(raw(description=advert))
-    page, one = web.get("/").text, web.get("/jobs/1").text
+    page = web.get("/").text
+    one = web.get(re.search(r"/jobs/\d+", page)[0]).text
     assert "SAP, Salesforce, HubSpot" in page and "not recognised" in page
     assert "<li>Salesforce</li>" in one and "not known to rolematch" in one and "Low certainty" in one
     assert "<b>X</b>" not in page + one
