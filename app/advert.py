@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from .skills import KINDS, skills_in
+from .unknown import unknown_in
 
 DEGREES = ("none", "diploma", "bachelor", "master", "doctorate")
 
@@ -14,6 +15,9 @@ HEADING = re.compile(
     r"^\W*(?:(?:key|main|core|job|minimum|basic|the|your|our|essential|required|technical|other|additional)\s+)*"
     r"(?:requirements?|responsibilit(?:y|ies)|duties|tasks|qualifications?|skills?|experience(?! (?:with|in|of))|education"
     r"|about|role|position|mission|profile|what|who|looking for|must.haves?|summary|overview)\b", re.I)
+# Everything under these headings is asked for, even without words such as "experience with".
+ASKED = re.compile(r"\b(?:requirements?|qualifications?|certifications?|skills?|experience|must.haves?|looking for|profile"
+                   r"|tools|technologies|tech stack|about you|who you are|you(?:['’]ll| will| must)? (?:have|bring|need|know))\b", re.I)
 # Nothing after these headings is asked of the applicant.
 NOT_ASKED = re.compile(r"^\W*(?:(?:our|the|your|company|employee|perks and)\s+)*(?:benefits?|perks|compensation|what we offer"
                        r"|we offer|how to apply|method of application)\b", re.I)
@@ -64,11 +68,12 @@ class Advert:
     years: int | None
     years_reason: str
     degree: str | None
+    unknown: tuple[str, ...] = ()  # required, but not in skills.py
 
 
 def _lines(description):
-    """Each sentence that asks for something, and whether it is required or only a wish."""
-    wishes = ignored = False
+    """Each sentence, whether it is required or only a wish, and whether it sits in a list of requirements."""
+    wishes = ignored = asked = False
     for line in description.split("\n"):
         line = line.strip()
         if not line:
@@ -82,20 +87,27 @@ def _lines(description):
                 wishes, ignored = True, False
             elif HEADING.search(line):
                 wishes = ignored = False
+                asked = bool(ASKED.search(line))
+            elif not wishes and line.endswith(":"):
+                asked = bool(ASKED.search(line))
         if ignored:
             continue
         # Judge "Python is required. Go is a plus." one piece at a time.
         for part in re.split(r"(?<=[a-z)\d]\.) +(?=[A-Z])|; *|, +(?=ideally\b|preferably\b)", line):
-            yield part, not (wishes or OPTIONAL.search(part))
+            yield part, not (wishes or OPTIONAL.search(part)), asked
 
 
-def _needs(title, description):
+def _is_choice(line):
+    return bool(CHOICE.search(re.sub(r"ci ?/ ?cd|tcp ?/ ?ip|and/or", " ", line, flags=re.I)))
+
+
+def _needs(title, lines):
     found = {}  # skills asked for: is it required?
-    for line, required in [(title, True), *_lines(description)]:
+    for line, required in [(title, True), *(part[:2] for part in lines)]:
         names = skills_in(line)
         if any(pattern.search(line) for _, pattern in DEGREE_WORDS):
             names = [n for n in names if n != "Statistics"]  # a subject studied, not a skill
-        choice_given = CHOICE.search(re.sub(r"ci ?/ ?cd|and/or", " ", line, flags=re.I))
+        choice_given = _is_choice(line)
         kinds = {}
         for name in names:
             kinds.setdefault(KINDS[name], []).append(name)
@@ -114,9 +126,9 @@ def _number(text):
     return WORDS.get(text.lower()) or int(text)
 
 
-def _years(title, description):
+def _years(title, lines):
     asked = []
-    for line, required in _lines(description):
+    for line, required, _ in lines:
         if not required or EMPLOYER.search(line):
             continue
         for match in YEARS.finditer(line):
@@ -134,14 +146,30 @@ def _years(title, description):
     return None, ""
 
 
-def _degree(description):
+def _degree(lines):
     """The lowest degree accepted, since "BSc or MSc" lets a BSc in."""
-    named = {level for line, required in _lines(description) if required
+    named = {level for line, required, _ in lines if required
              for level, pattern in DEGREE_WORDS if pattern.search(line)}
     return min(named, key=DEGREES.index) if named else None
 
 
+def _unknown(lines):
+    """Requirements that skills.py does not cover. Leaving them out in silence would make a poor fit look good."""
+    found, seen = [], set()
+    for line, required, asked in lines:
+        if not required or EMPLOYER.search(line):
+            continue
+        studied = any(pattern.search(line) for _, pattern in DEGREE_WORDS)
+        for names in unknown_in(line, asked, _is_choice(line), studied):
+            new = [n for n in names if n.lower() not in seen]
+            seen.update(n.lower() for n in names)
+            if len(new) == len(names):  # a choice that includes something already listed adds nothing
+                found.append(" or ".join(names))
+    return tuple(found)
+
+
 @lru_cache(maxsize=5000)
 def read_advert(title, description, years_min=None):
-    years, reason = (years_min, "stated by the job site") if years_min is not None else _years(title, description)
-    return Advert(_needs(title, description), years, reason, _degree(description))
+    lines = list(_lines(description))
+    years, reason = (years_min, "stated by the job site") if years_min is not None else _years(title, lines)
+    return Advert(_needs(title, lines), years, reason, _degree(lines), _unknown(lines))

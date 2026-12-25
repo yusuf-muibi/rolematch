@@ -15,6 +15,7 @@ from .profile import ProfileError, load_profile
 
 MOST_FACTS = 4  # more than this reads like a list, not a letter
 FIELDS = {"backend_engineer": "backend engineering", "ai_engineer": "AI engineering",
+          "data_scientist": "data science",
           "data_analyst": "data analysis", "business_analyst": "business analysis",
           "project_manager": "project management"}
 
@@ -126,6 +127,8 @@ def write_draft(job, profile, cv):
         checks.append("Not claimed, because your profile does not list them: " + ", ".join(gaps))
     if unlisted:
         checks.append("Your CV facts show these but your profile does not list them: " + ", ".join(unlisted))
+    if match.unknown:
+        checks.append("The advert also requires these, which rolematch does not know: " + ", ".join(match.unknown))
     checks += match.warnings
     return Draft(subject=f"Application for {job.title}: {cv.name}", email=email, cover_letter=letter, checks=checks)
 

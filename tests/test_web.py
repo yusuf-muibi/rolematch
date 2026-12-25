@@ -209,3 +209,18 @@ def test_dates_in_words():
     assert last_day(datetime(2027, 1, 1, tzinfo=timezone.utc)) == "31 Dec 2026"
     assert [ago(now - timedelta(minutes=m), now) for m in (0, 1, 59, 60, 1440 * 3)] == [
         "just now", "1 minute ago", "59 minutes ago", "1 hour ago", "3 days ago"]
+
+
+def test_requirements_that_are_not_recognised_are_shown_safely(web, add):
+    advert = "Requirements\nPython, Git, FastAPI and Docker\n3 years of experience\nSAP, Salesforce and HubSpot<b>X</b>"
+    add(raw(description=advert))
+    page, one = web.get("/").text, web.get("/jobs/1").text
+    assert "SAP, Salesforce, HubSpot" in page and "not recognised" in page
+    assert "<li>Salesforce</li>" in one and "not known to rolematch" in one and "Low certainty" in one
+    assert "<b>X</b>" not in page + one
+
+
+def test_data_scientist_jobs_have_their_own_filter(web, add):
+    add(raw("1", title="Data Scientist"), raw("2", title="AI Engineer"))
+    assert listed(web.get("/?role=data_scientist")) == ["Data Scientist"]
+    assert listed(web.get("/?role=ai_engineer")) == ["AI Engineer"]

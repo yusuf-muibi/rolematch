@@ -3,10 +3,13 @@ descriptions mention every tool under the sun and would match almost anything.""
 import re
 
 ROLES = {
+    # First, so "Data Scientist, NLP" is data science. A title that also names an AI engineer stays with AI.
+    "data_scientist": r"""^(?!.*\b(ai|ml|llm|nlp|machine\ learning|deep\ learning|mlops)\ (engineer|developer|architect)\b)
+        .*\bdata\ (scientist|science\ (engineer|specialist|developer))\b""",
     "ai_engineer": r"""\b(ai|a\.i\.|ml|llm|nlp|machine\ learning|deep\ learning|generative\ ai|genai
         |artificial\ intelligence|mlops|computer\ vision)\b.*\b(engineer|developer|scientist|specialist|architect)
         |\b(engineer|developer|scientist|architect)\b.*\b(ai|ml|llm|nlp|machine\ learning)\b
-        |\bdata\ scientist\b|\bmlops\b""",
+        |\bmlops\b""",
     "data_analyst": r"""\bdata\ (analytics|engineer|specialist)\b|\bdata\b[^,]*\banalyst\b
         |\b(bi|business\ intelligence|power\ ?bi|reporting|insights?|analytics)\ (analyst|developer|engineer|specialist)\b""",
     "business_analyst": r"\b(business|systems?|process|product)\b[^,]*\banalyst\b",
@@ -26,7 +29,7 @@ NOT_WANTED = re.compile(
 )
 TEACHING = re.compile(r"\b(professor|lecturer|teacher|tutor|instructor|trainer)\b")
 NOT_WANTED_FOR = {"project_manager": NOT_WANTED, "backend_engineer": NOT_WANTED,
-                  "ai_engineer": NOT_WANTED,
+                  "ai_engineer": NOT_WANTED, "data_scientist": NOT_WANTED,
                   "business_analyst": re.compile(r"\b(sales|business development)\b")}
 
 

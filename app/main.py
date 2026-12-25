@@ -22,7 +22,8 @@ app.mount("/static", StaticFiles(directory=web.HERE / "static"))
 app.include_router(web.router)
 app.include_router(web_applications.router)
 
-Role = Literal["backend_engineer", "ai_engineer", "data_analyst", "business_analyst", "project_manager"]
+Role = Literal["backend_engineer", "ai_engineer", "data_scientist", "data_analyst", 
+               "business_analyst", "project_manager"]
 Reach = Literal["nigeria", "open", "check", "closed", "relocation"]
 Status = Literal["draft", "approved", "applied", "interview", "offer", "rejected", "withdrawn"]
 
