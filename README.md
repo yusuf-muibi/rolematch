@@ -6,10 +6,10 @@ Finds jobs that fit a CV, explains the match and prepares applications for appro
 
 ## What works now
 
-* Reads jobs from three sites and keeps the five kinds of role I am looking for: backend engineer, AI engineer, data analyst, business analyst and project manager.
+* Reads jobs from three sites and keeps six kinds of role: backend engineer, AI engineer, data scientist, data analyst, business analyst and project manager.
 * Marks whether someone in Nigeria can take each job, and shows the words in the advert that decided it.
 * Joins the same job found on several sites into one, keeping every link.
-* Scores each job out of 100 against a CV profile, and shows the matches, the gaps and the reason for every point.
+* Scores each job out of 100 against a CV profile, and shows the matches, the gaps, anything it does not recognise and the reason for every point.
 * Respects each site's limit on visits, even after a restart, a crash or two runs at once.
 * Shows the matches in a private web dashboard that works on a phone, with search and filters.
 * Drafts an email and a cover letter for a job, using only facts you wrote down yourself.
@@ -39,6 +39,10 @@ The picture shows invented jobs scored against the invented person in `profile.e
 | Degree | 5 | You hold the lowest degree it accepts, or it asks for none |
 
 The rules are plain and use no AI, so the same advert and profile always get the same score. "Python, Go or Java" counts as one request that any of the three meets. Knowing PostgreSQL counts as knowing SQL, and the result says so. A job closed to Nigeria never passes 20. When an advert says too little, the skills part stays near the middle and the result is marked `low` certainty.
+
+Each kind of role has its own years. Years in AI engineering do not count for a data scientist job unless your profile lists data science too.
+
+An advert can also ask for things rolematch does not know, such as SAP. They are listed as not recognised, so you can check them yourself. They count as half, which can lower a score but never raise it. Certainty becomes `low` when they are a third or more of what is asked, or when one of them is a certificate. The page gives the reason.
 
 ```
  61  Senior Backend Engineer (Python), Example 2 Ltd
@@ -125,6 +129,8 @@ curl -H "Authorization: Bearer $ROLEMATCH_API_KEY" "localhost:8000/api/jobs?role
 | `GET /api/applications/{id}` | One application with its text and history |
 | `GET /api/sources` | When each site was last read, and any problem |
 
+After an update, run `alembic upgrade head` again before you start the app.
+
 ## Tests
 
 ```bash
@@ -136,11 +142,11 @@ Tests use invented adverts and never contact the sites. They run on SQLite by de
 ## Known limits
 
 * Roles are chosen from the job title alone, so an unusual title can be missed.
-* Scoring knows the skills listed in `app/skills.py`. It cannot see any other skill in an advert.
+* Scoring knows the skills listed in `app/skills.py`. Other requirements are noticed only when they are written as names, such as SAP or Salesforce. Plain words such as "welding" are missed, as are some names in lines where most words have capitals. Now and then an ordinary phrase with capitals is listed by mistake.
 * The scoring rules were tested on invented adverts written in the style of real ones, not yet on a large set of real adverts.
 * A score is a guide to what to read first, not a forecast of being hired.
 * The location rules read English phrases. When unsure they say `check`, not `open`.
-* Changing a rule affects new jobs only. Jobs already stored keep their mark.
+* Changing a rule about roles or location affects new jobs only. Jobs already stored keep their mark, except that `alembic upgrade head` moves stored data scientist jobs to their own role. Changes to scoring apply to every job at once.
 
 * The first page after a restart is slow with many jobs, because every advert is read again. With 1,500 long invented adverts it took about 6 seconds, then about 0.1.
 * Drafts are plain and follow one pattern. Add a line about why you want that job before you send one.

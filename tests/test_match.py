@@ -73,6 +73,13 @@ def test_reads_a_whole_advert():
     ("SQL Server and strong SQL", ["SQL Server", "SQL"]),
     ("React to changes with spark", []),
     ("Knowledge of ASP.NET", ["C#"]),
+    ("ITIL v4 and monitoring tools", ["ITIL", "Monitoring"]),
+    ("Monitoring tools: Prometheus, Grafana and Datadog", ["Prometheus", "Grafana", "Datadog"]),
+    ("Monitoring and evaluation of projects", []),
+    ("GA4 and Google Tag Manager", ["Google Analytics", "Google Tag Manager"]),
+    ("Web analytics", ["Web analytics"]),
+    ("Google Analytics 4", ["Google Analytics"]),
+    ("The amplitude of the signal", []),
     ("Stakeholder engagement and requirements gathering", ["Stakeholder management", "Requirements gathering"]),
 ])
 def test_skill_words(line, found):
@@ -198,6 +205,86 @@ def test_better_profile_never_scores_lower(profile):
 def test_rank_puts_the_best_first(profile):
     jobs = [job(title="Java Developer", description="Java, Spring Boot, Oracle database, Kafka\n9 years experience"), job()]
     assert [j.title for j, _ in rank(jobs, profile)] == ["Backend Engineer", "Java Developer"]
+
+
+# What rolematch does not know
+
+@pytest.mark.parametrize("line, unknown", [
+    ("SAP, Salesforce and HubSpot", ["SAP", "Salesforce", "HubSpot"]),
+    ("Salesforce, HubSpot or Zoho", ["Salesforce or HubSpot or Zoho"]),
+    ("Experience with ERP systems such as SAP or Odoo", ["SAP or Odoo"]),
+    ("Experience with Siebel CRM and Oracle Fusion", ["Siebel CRM", "Oracle Fusion"]),
+    ("Understanding of TCP/IP and ISO 27001", ["TCP/IP", "ISO 27001"]),
+    ("CISSP certification is required", ["CISSP certification"]),
+    ("AWS certification", ["AWS certification"]),
+    ("AWS Certified Solutions Architect", ["AWS Certified Solutions Architect"]),
+    ("Certified Information Systems Auditor (CISA)", ["Certified Information Systems Auditor"]),
+    ("BSc in Computer Science and knowledge of SAP", ["SAP"]),
+    # Known, or part of something known
+    ("ITIL certification", []), ("ITIL v4 Foundation certification", []), ("PMP or CISM certification", []), ("Familiarity with Jira, ClickUp or similar", []),
+    ("AWS (EC2, S3, Lambda) and Apache Kafka", []), ("Java 17", []),
+    # Capitals that name no skill
+    ("Strong Problem Solving Skills", []), ("STRONG COMMUNICATION SKILLS", []), ("Relevant Certifications", []),
+    ("Communication, Leadership and Teamwork", []), ("BSc/HND in Accounting or a related field", []),
+    ("Must reside in Lekki", []), ("Strong communication in English", []), ("Must have completed NYSC", []),
+    ("SAP is a plus", []),
+])
+def test_names_that_are_not_recognised(line, unknown):
+    assert list(read_advert("Engineer", "Requirements\n" + line).unknown) == unknown
+
+
+def test_only_what_is_asked_of_the_applicant_can_be_unknown():
+    text = ("Globex sells to Initech and Umbrella.\nWe have experience with SAP.\nYou need experience with Siebel.\n"
+            "Responsibilities\nReport to the Tooling Board\nBenefits\nKnowledge of Pilates")
+    assert read_advert("Engineer", text).unknown == ("Siebel",)
+
+
+def test_a_required_certificate_and_tools_are_no_longer_missed(profile):
+    """An advert like this once scored as a good match, because it seemed to ask only for Python and Git."""
+    known = "Python, Git, FastAPI and Docker\n3 years of experience"
+    plain = score(job(description=known), profile)
+    asked = score(job(description=known + "\nITIL certification\nPrometheus and Grafana"), profile)
+    assert [g.skill for g in asked.gaps] == ["ITIL", "Prometheus", "Grafana"]
+    assert asked.score <= plain.score - 15
+
+
+def test_unknown_requirements_lower_the_score_and_the_certainty(profile):
+    known = "Requirements\nPython, Git, FastAPI and Docker\n3 years of experience"
+    plain = score(job(description=known), profile)
+    asked = score(job(description=known + "\nSAP, Salesforce and HubSpot"), profile)
+    assert plain.certainty == "good" and plain.doubts == plain.unknown == []
+    assert asked.unknown == ["SAP", "Salesforce", "HubSpot"]
+    assert asked.certainty == "low" and "not known to rolematch" in asked.doubts[0]
+    assert asked.score < plain.score and "3 more not recognised" in part(asked, "skills").reason
+
+
+def test_one_unknown_tool_among_many_is_shown_but_does_not_cast_doubt(profile):
+    match = score(job(description="Requirements\nPython, Git, FastAPI and Docker\nSAP\n3 years of experience"), profile)
+    assert (match.unknown, match.certainty) == (["SAP"], "good")
+
+
+def test_an_unknown_certificate_always_casts_doubt(profile):
+    known = "Requirements\nPython, Git, FastAPI, Docker, SQL and Kafka\n3 years of experience\n"
+    match = score(job(description=known + "CISSP certification"), profile)
+    assert match.certainty == "low" and "CISSP certification" in match.doubts[0]
+
+
+def test_unknown_requirements_never_lift_a_score(profile):
+    poor = "Requirements\nJava, Kafka, AWS and Terraform\n3 years of experience"
+    assert score(job(description=poor + "\nSAP, Salesforce"), profile).score == score(job(description=poor), profile).score
+
+
+def test_the_employers_name_and_place_are_not_requirements(profile):
+    text = "Requirements\nExperience with Globex Pay in Epe\nExperience with Siebel"
+    assert score(job(company="Globex Pay Ltd", location="Epe", description=text), profile).unknown == ["Siebel"]
+
+
+def test_ai_years_do_not_count_as_data_science_years():
+    person = Profile(**{**PROFILE, "roles": [{"name": "ai_engineer", "years": 4}]})
+    match = score(job(title="Data Scientist", role="data_scientist", years_min=4), person)
+    assert part(match, "experience").points == part(match, "role").points == 0
+    both = Profile(**{**PROFILE, "roles": [{"name": "ai_engineer", "years": 4}, {"name": "data_scientist", "years": 1}]})
+    assert "you have 1" in part(score(job(role="data_scientist", years_min=4), both), "experience").reason
 
 
 # The profile file

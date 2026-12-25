@@ -9,10 +9,13 @@ from sqlalchemy.orm import Session
 
 from .advert import DEGREES, read_advert
 from .profile import LEVELS, ProfileError, load_profile
+from .text import key
+from .unknown import CERTIFICATE
 
 SKILLS, EXPERIENCE, ROLE, REACH, DEGREE = 50, 25, 10, 10, 5  # adds up to 100
 ENOUGH_SKILLS = 4  # with fewer named, the advert says too little to be sure
 CLOSED_LIMIT = 20  # a perfect job that shuts Nigeria out is still no use
+UNKNOWN_LIMIT = 1 / 3  # when this share of what is asked is not recognised, the score is a guess
 REACH_SHARE = {"nigeria": 1, "open": 1, "check": 0.5, "relocation": 0.4, "closed": 0}
 
 
@@ -38,9 +41,11 @@ class Gap(BaseModel):
 class Match(BaseModel):
     score: int
     certainty: str  # good or low
+    doubts: list[str]  # why the certainty is low
     parts: list[Part]
     matches: list[Found]
     gaps: list[Gap]
+    unknown: list[str]  # required by the advert, but not something rolematch can compare
     warnings: list[str]
 
 
@@ -52,7 +57,7 @@ def _number(value):
     return f"{value:g}"
 
 
-def _skills(profile, needs):
+def _skills(profile, needs, unknown):
     matches, gaps, got, total = [], [], 0.0, 0.0
     for need in needs:
         weight = 1.0 if need.required else 0.5
@@ -68,12 +73,16 @@ def _skills(profile, needs):
     known = min(1, total / ENOUGH_SKILLS)
     # One match out of one is not proof of a perfect fit, so thin adverts stay near the middle.
     share = share * known + 0.5 * (1 - known)
+    # Nobody can tell whether you have what is not recognised. It counts as half, and never lifts a score.
+    share = min(share, (share * total + 0.5 * len(unknown)) / (total + len(unknown))) if total else share
     if not needs:
         reason = "The advert names no skill that rolematch knows"
     else:
         reason = f"You have {len(matches)} of the {len(needs)} skills named"
         if known < 1:
             reason += ". Few are named, so this part stays near the middle"
+        if unknown:
+            reason += f". {len(unknown)} more not recognised"
     return _part("skills", share, SKILLS, reason), matches, gaps
 
 
@@ -87,12 +96,33 @@ def _experience(role, advert):
                  f"Wants {advert.years} years ({advert.years_reason}), you have {_number(role.years)}")
 
 
+def _unknown(job, advert):
+    """Leaves out the employer's own name and the place, which adverts also write with capitals."""
+    own = set(key(f"{job.company} {job.location}").split())
+    return [u for u in advert.unknown if not set(key(u).split()) <= own]
+
+
+def _doubts(advert, unknown):
+    out = []
+    if len(advert.needs) < ENOUGH_SKILLS:
+        out.append("The advert names few skills")
+    if advert.years is None:
+        out.append("The advert does not say how many years it wants")
+    certificates = [u for u in unknown if CERTIFICATE.search(u)]
+    if certificates:
+        out.append("It requires a certificate that rolematch does not know: " + ", ".join(certificates))
+    elif unknown and len(unknown) >= UNKNOWN_LIMIT * (len(advert.needs) + len(unknown)):
+        out.append("Much of what it requires is not known to rolematch")
+    return out
+
+
 def score(job, profile):
     advert = read_advert(job.title, job.description, job.years_min)
     order = [r.name for r in profile.roles]
     role = profile.roles[order.index(job.role)] if job.role in order else None
 
-    skills, matches, gaps = _skills(profile, advert.needs)
+    unknown = _unknown(job, advert)
+    skills, matches, gaps = _skills(profile, advert.needs, unknown)
     experience = _experience(role, advert)
     place = order.index(job.role) if role else None
     wanted = _part("role", 1 - 0.1 * place if role else 0, ROLE,
@@ -112,9 +142,9 @@ def score(job, profile):
         warnings.append(f"Not open to Nigeria, so the score cannot pass {CLOSED_LIMIT}")
     if role and advert.years is not None and role.years < advert.years / 2:
         warnings.append("Asks for more than twice your years of experience")
-    sure = len(advert.needs) >= ENOUGH_SKILLS and advert.years is not None
-    return Match(score=total, certainty="good" if sure else "low", parts=parts,
-                 matches=matches, gaps=gaps, warnings=warnings)
+    doubts = _doubts(advert, unknown)
+    return Match(score=total, certainty="low" if doubts else "good", doubts=doubts, parts=parts,
+                 matches=matches, gaps=gaps, unknown=unknown, warnings=warnings)
 
 
 def rank(jobs, profile):
@@ -142,6 +172,8 @@ def main(argv=None):
             print("     Has:  " + (", ".join(m.skill for m in match.matches) or "nothing found"))
             print("     Gaps: " + (", ".join(g.skill + ("" if g.required else " (optional)") for g in match.gaps)
                                    or "none found"))
+            if match.unknown:
+                print("     Not recognised, check yourself: " + ", ".join(match.unknown))
             for part in match.parts:
                 print(f"     {part.points:2}/{part.out_of:<2} {part.name}: {part.reason}")
             for warning in match.warnings:

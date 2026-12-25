@@ -24,7 +24,7 @@
 {% if match %}
 <section aria-labelledby="why">
   <h2 id="why">{{ match.score }} out of 100</h2>
-  {% if match.certainty == "low" %}<p>Low certainty: the advert says little about skills or years, so read it yourself.</p>{% endif %}
+  {% if match.certainty == "low" %}<p>Low certainty, so read the advert yourself. {{ match.doubts | join(". ") }}.</p>{% endif %}
   {% for warning in match.warnings %}<p class="notice">{{ warning }}</p>{% endfor %}
   <table>
     <thead><tr><th scope="col">Part</th><th scope="col">Points</th><th scope="col">Why</th></tr></thead>
@@ -46,6 +46,11 @@
         <li>{{ g.skill }}{% if not g.required %} <small>optional</small>{% endif %}</li>
       {% endfor %}</ul>{% else %}<p>None found.</p>{% endif %}</div>
   </div>
+  {% if match.unknown %}
+  <h3>Not recognised</h3>
+  <p>The advert also requires these, but rolematch does not know them, so check them yourself.</p>
+  <ul>{% for name in match.unknown %}<li>{{ name }}</li>{% endfor %}</ul>
+  {% endif %}
 </section>
 {% else %}
 <p class="notice"><strong>This job is not scored.</strong> {{ problem }}</p>

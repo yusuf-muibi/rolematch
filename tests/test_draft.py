@@ -162,3 +162,12 @@ def test_plain_sqlite_file_collects_and_drafts(tmp_path, monkeypatch, capsys):
     assert "Subject: Application for Backend Engineer" in printed and "CHECK FIRST" in printed
     assert drafting.main(["99"]) == 1
     engine.dispose()
+
+
+def test_requirements_that_are_not_recognised_are_left_for_the_user(cv, profile):
+    draft = write_draft(job(description="Requirements\nPython\nSAP, Salesforce"), profile, cv)
+    assert any("does not know: SAP, Salesforce" in check for check in draft.checks)
+    assert "Salesforce" not in draft.email + draft.cover_letter
+    assert "in data science" in write_draft(
+        job(role="data_scientist"), profile.model_copy(update={"roles": [
+            profile.roles[0].model_copy(update={"name": "data_scientist"})]}), cv).email

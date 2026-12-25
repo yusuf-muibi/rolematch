@@ -24,8 +24,9 @@ from .sources import SOURCES
 HERE = Path(__file__).parent
 PER_PAGE = 20
 ROLE_NAMES = {
-    "backend_engineer": "Backend engineer", "ai_engineer": "AI engineer", "data_analyst": "Data analyst",
-    "business_analyst": "Business analyst", "project_manager": "Project manager",
+    "backend_engineer": "Backend engineer", "ai_engineer": "AI engineer",
+    "data_scientist": "Data scientist", "data_analyst": "Data analyst", "business_analyst": "Business analyst",
+    "project_manager": "Project manager",
 }
 REACH_NAMES = {
     "nigeria": "In Nigeria", "open": "Remote, open to Nigeria", "check": "Remote, check first",

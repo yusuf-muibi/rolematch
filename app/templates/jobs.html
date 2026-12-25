@@ -66,6 +66,7 @@
       <p class="skills"><b>Has</b> <span>{{ match.matches | map(attribute="skill") | join(", ") or "Nothing found" }}</span></p>
       {% set needed = match.gaps | selectattr("required") | map(attribute="skill") | list %}
       <p class="skills"><b>Gaps</b> <span>{{ needed | join(", ") or "None required" }}</span></p>
+      {% if match.unknown %}<p class="skills"><b>Check</b> <span>{{ match.unknown | join(", ") }} <small>not recognised</small></span></p>{% endif %}
       {% endif %}
     </div>
   </li>

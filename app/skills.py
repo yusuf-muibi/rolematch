@@ -58,6 +58,23 @@ SKILLS = {
     "Git": ("versioning", r"\bgit\b|\bgithub\b(?! actions)|\bgitlab\b"),
     "Automated testing": ("testing", r"\bunit tests?\b|\bunit testing\b|\bautomated test(?:s|ing)\b|\bpytest\b|\btest.driven\b"),
 
+    "ITIL": ("itcert", r"\bitil\b"),
+    "ServiceNow": ("itsm", r"\bservice ?now\b"),
+    "Monitoring": ("monitoring", r"\bobservability\b|\balerting\b"
+                   r"|\b(?:systems?|applications?|infrastructure|network|servers?|cloud|log|logging and) monitoring\b"
+                   r"|\bmonitoring (?:tools?|systems?|platforms?|solutions?|software|stack|and logging)\b"),
+    "Prometheus": ("monitoring", r"\bprometheus\b"),
+    "Grafana": ("monitoring", r"\bgrafana\b"),
+    "Datadog": ("monitoring", r"\bdata ?dog\b"),
+    "New Relic": ("monitoring", r"\bnew ?relic\b"),
+    "Splunk": ("monitoring", r"\bsplunk\b"),
+    "ELK": ("monitoring", r"\bELK(?: stack)?\b|\bkibana\b|\blogstash\b"),
+    "Dynatrace": ("monitoring", r"\bdynatrace\b"),
+    "Nagios": ("monitoring", r"\bnagios\b"),
+    "Zabbix": ("monitoring", r"\bzabbix\b"),
+    "CloudWatch": ("monitoring", r"\bcloud ?watch\b"),
+    "OpenTelemetry": ("monitoring", r"\bopen ?telemetry\b"),
+
     "Machine learning": ("ml", r"\bmachine learning\b|\bML\b"),
     "Deep learning": ("ml", r"\bdeep learning\b|\bneural networks?\b"),
     "Large language models": ("genai", r"\bllms?\b|\blarge language models?\b|\bgenerative ai\b|\bgen ?ai\b"),
@@ -83,6 +100,13 @@ SKILLS = {
     "Statistics": ("statistics", r"\bstatistics\b|\bstatistical (?:analysis|methods?|model+ing)\b"),
     "Data visualisation": ("visualisation", r"\bdata visuali[sz]ations?\b|\bdashboards?\b"),
 
+    "Web analytics": ("webanalytics", r"\b(?:web|website|product|digital|marketing) analytics\b"),
+    "Google Analytics": ("webanalytics", r"\bga ?4\b|\bgoogle analytics\b(?: 4\b)?"),
+    "Google Tag Manager": ("webanalytics", r"\bgoogle tag manager\b|\bgtm\b(?= (?:tags?|containers?)\b)"),
+    "Adobe Analytics": ("webanalytics", r"\badobe analytics\b"),
+    "Mixpanel": ("webanalytics", r"\bmixpanel\b"),
+    "Amplitude": ("webanalytics", r"\bAmplitude\b"),
+
     "Agile": ("method", r"\bagile\b"),
     "Scrum": ("method", r"\bscrum\b"),
     "Waterfall": ("method", r"\bwaterfall\b"),
@@ -104,11 +128,13 @@ SKILLS = {
     "Scrum Master certificate": ("scrumcert", r"\bcsm\b|\bpsm\b|\bcertified scrum ?master\b"),
     "CBAP": ("bacert", r"\bcbap\b|\bccba\b|\becba\b"),
 }
-EXACT_CASE = {"Go", "R", "Rust", "Scala", "Spring", "React", "REST APIs", "RAG", "Spark", "Excel"}
+EXACT_CASE = {"Go", "R", "Rust", "Scala", "Spring", "React", "REST APIs", "RAG", "Spark", "Excel", "Amplitude"}
 
 KINDS = {name: kind for name, (kind, _) in SKILLS.items()}
 PATTERNS = {name: re.compile(pattern, 0 if name in EXACT_CASE else re.I)
             for name, (_, pattern) in SKILLS.items()}
+
+CERTIFICATES = {name for name, kind in KINDS.items() if kind.endswith("cert")}
 
 # Having the first really does mean having the second.
 IMPLIES = {
@@ -118,6 +144,12 @@ IMPLIES = {
     "RAG": ["Large language models"], "Deep learning": ["Machine learning"],
     "Power BI": ["Data visualisation"], "Tableau": ["Data visualisation"],
 }
+# "Monitoring tools such as Grafana" asks for one thing, not for monitoring and also for Grafana.
+FAMILIES = {"Monitoring", "Web analytics"}
+for _family in FAMILIES:
+    for _name, _kind in KINDS.items():
+        if _kind == KINDS[_family] and _name != _family:
+            IMPLIES[_name] = [_family]
 
 
 def skills_in(line):
@@ -130,4 +162,7 @@ def skills_in(line):
     # "SQL Server" names a database. It is not a separate request for SQL.
     if "SQL Server" in found and "SQL" in found and not re.search(r"\bsql\b(?! server)", line, re.I):
         del found["SQL"]
+    for family in FAMILIES & set(found):
+        if any(family in IMPLIES.get(name, ()) for name in found):
+            del found[family]
     return sorted(found, key=found.get)
