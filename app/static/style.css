@@ -15,6 +15,7 @@ body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 sys
 main, .top { max-width: 60rem; margin: 0 auto; padding: 0 1.25rem; }
 main { padding-bottom: 3rem; }
 .top { display: flex; justify-content: space-between; align-items: center; padding-top: 1rem; padding-bottom: 1rem; }
+.top nav { display: flex; gap: 1.25rem; align-items: baseline; }
 .name { font-weight: 700; color: var(--ink); text-decoration: none; }
 a { color: var(--accent); }
 h1 { font-size: 1.75rem; line-height: 1.2; margin: 1rem 0; text-wrap: balance; }
@@ -27,7 +28,7 @@ small, .facts, .count, footer { color: var(--soft); font-size: .875rem; }
 input, select, button, .button { font: inherit; min-height: 2.75rem; padding: .5rem .75rem; border-radius: 6px; border: 1px solid var(--line); background: var(--page); color: var(--ink); }
 input, select { width: 100%; }
 button, .button { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
-button.quiet { background: none; border-color: var(--line); color: var(--ink); font-weight: 400; }
+button.quiet, .button.plain { background: none; border-color: var(--line); color: var(--ink); font-weight: 400; }
 
 .filters { display: grid; grid-template-columns: 2fr 1.4fr 1.6fr 1fr auto; gap: .75rem; align-items: end; margin: 1rem 0; }
 .filters label { font-size: .875rem; color: var(--soft); min-width: 0; }
@@ -60,11 +61,28 @@ footer { border-top: 1px solid var(--line); margin-top: 2rem; padding-top: 1rem;
 .links { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1rem 0; }
 table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
 th, td { text-align: left; vertical-align: top; padding: .625rem 1rem .625rem 0; border-top: 1px solid var(--line); }
+th { overflow-wrap: normal; }
 thead th { border: 0; font-size: .875rem; font-weight: 400; color: var(--soft); }
 .points { width: 7rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2rem; }
 .columns ul { margin: 0; padding-left: 1.25rem; }
 .advert { white-space: pre-line; max-width: 44rem; }
+
+textarea { display: block; width: 100%; font: inherit; padding: .75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: var(--ink); field-sizing: content; }
+.draft label { display: block; font-weight: 600; margin: 1.25rem 0 .25rem; }
+.draft { max-width: 44rem; }
+
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1rem 0; }
+.steps { max-width: 44rem; }
+.steps label { display: block; font-size: .875rem; color: var(--soft); margin: .75rem 0; }
+.steps input[type=date] { display: block; max-width: 14rem; }
+.status { font-weight: 600; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0 .5rem; }
+.notice h2 { margin: 0 0 .5rem; }
+[readonly] { background: var(--panel); }
+.applications, .history { list-style: none; margin: 0; padding: 0; }
+.applications li { padding: .875rem 0; border-top: 1px solid var(--line); }
+.applications li > a { font-weight: 600; }
+.history li { padding: .25rem 0; }
 
 .login { max-width: 24rem; padding-top: 15vh; }
 .login label { display: block; margin-top: 1.5rem; }

@@ -10,7 +10,7 @@
 <body>
 {% block body %}
 <header class="top">
-  <a class="name" href="/">rolematch</a>
+  <nav aria-label="Main"><a class="name" href="/">rolematch</a> <a href="/applications">Applications</a></nav>
   <form method="post" action="/logout"><button class="quiet">Sign out</button></form>
 </header>
 <main>{% block main %}{% endblock %}</main>

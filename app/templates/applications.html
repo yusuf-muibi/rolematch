@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Your applications, rolematch{% endblock %}
+{% block main %}
+<h1>Your applications</h1>
+{% for name, items in groups %}
+<section>
+  <h2>{{ name }} <small>{{ items | length }}</small></h2>
+  <ul class="applications">
+    {% for a in items %}
+    <li><a href="/applications/{{ a.id }}">{{ a.job.title }}</a>
+      <p>{{ a.job.company }}</p>
+      <p class="facts">
+        {% if name == "Follow up now" or name == "Finished" %}<span class="status">{{ status_names[a.status] }}</span>{% endif %}
+        {% if a.applied_on %}<span>Sent {{ a.applied_on | day }}</span>{% endif %}
+        {% if a.follow_up_on %}<span>Follow up {{ a.follow_up_on | day }}</span>{% endif %}
+        {% if not a.applied_on and a.job.expires_at %}<span>Job closes {{ a.job.expires_at | last_day }}</span>{% endif %}
+      </p></li>
+    {% endfor %}
+  </ul>
+</section>
+{% else %}
+<p class="empty">None yet. Open a job in <a href="/">your matches</a> and choose Draft an application.</p>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% from "parts.html" import text_fields %}
+{% block title %}Application for {{ job.title }}, rolematch{% endblock %}
+{% block main %}
+<p class="back"><a href="/applications">All applications</a></p>
+<h1>{{ job.title }}</h1>
+<p class="company">{{ job.company }}</p>
+<p class="facts">
+  <span class="status">{{ status_names[a.status] }}</span>
+  {% if a.applied_on %}<span>Sent {{ a.applied_on | day }}</span>{% endif %}
+  {% if a.follow_up_on %}<span>Follow up {{ a.follow_up_on | day }}</span>{% endif %}
+  {% if job.expires_at %}<span>{{ "Job closed" if ended else "Job closes" }} {{ job.expires_at | last_day }}</span>{% endif %}
+  <a href="/jobs/{{ job.id }}">See the job</a>
+</p>
+{% if problem %}<p class="notice problem" role="alert">{{ problem }}</p>{% endif %}
+{% if ended and not a.applied_on %}<p class="notice">This job no longer accepts applications.</p>{% endif %}
+
+{% if unsaved %}
+<section class="draft" aria-labelledby="unsaved">
+  <h2 id="unsaved">Your text, not saved</h2>
+  <p>Copy anything you want to keep. The saved version is below.</p>
+  <label for="lost_subject">Email subject</label>
+  <input id="lost_subject" value="{{ unsaved.subject }}" readonly>
+  <label for="lost_email">Email</label>
+  <textarea id="lost_email" rows="10" readonly>
+{{ unsaved.email }}</textarea>
+  <label for="lost_letter">Cover letter</label>
+  <textarea id="lost_letter" rows="10" readonly>
+{{ unsaved.cover_letter }}</textarea>
+</section>
+{% endif %}
+
+{% if due %}
+<section class="notice" aria-labelledby="due">
+  <h2 id="due">Time to follow up</h2>
+  {% if reminder %}
+  <p>If you have heard nothing, you could send this yourself:</p>
+  <div class="draft">
+    <label for="reminder_subject">Subject</label>
+    <input id="reminder_subject" value="{{ reminder[0] }}" readonly>
+    <label for="reminder">Email</label>
+    <textarea id="reminder" rows="9" readonly>
+{{ reminder[1] }}</textarea>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if a.status == "draft" %}
+<p>Edit the text, then approve it. rolematch never sends anything: once approved, you send it yourself.</p>
+<form class="draft" method="post" action="/applications/{{ a.id }}/text">
+  <input type="hidden" name="version" value="{{ a.version }}">
+  {{ text_fields(text) }}
+  {# The Enter key presses the first button, so approving must never be first. #}
+  <p class="actions"><button class="quiet" name="approve" value="">Save as draft</button>
+    <button name="approve" value="yes">Save and approve</button></p>
+</form>
+{% endif %}
+
+{% set steps = steps.items() | rejectattr(0, "equalto", "approved" if a.status == "draft" else "") | list %}
+<section aria-labelledby="next">
+  <h2 id="next">{{ "Or" if a.status == "draft" else "Next step" }}</h2>
+  {% if a.status == "approved" %}<p>Copy the text below, send it yourself with your CV, then record it here.</p>{% endif %}
+  <form class="steps" method="post" action="/applications/{{ a.id }}/status">
+    <input type="hidden" name="version" value="{{ a.version }}">
+    {% if a.status == "approved" %}
+    <label>Day you sent it <input type="date" name="on" value="{{ today }}" max="{{ today }}"></label>
+    {% endif %}
+    <label>Note, if you want one <textarea name="note" maxlength="500" rows="2"></textarea></label>
+    <p class="actions">{% for status, label in steps %}
+      <button{% if not (loop.first and a.status == "approved") %} class="quiet"{% endif %} name="status" value="{{ status }}">{{ label }}</button>{% endfor %}</p>
+  </form>
+</section>
+
+{% if waiting %}
+<section aria-labelledby="follow">
+  <h2 id="follow">Follow up</h2>
+  <form class="steps" method="post" action="/applications/{{ a.id }}/follow-up">
+    <input type="hidden" name="version" value="{{ a.version }}">
+    <label>Remind me on <input type="date" name="on" value="{{ a.follow_up_on or "" }}"></label>
+    <p class="actions"><button name="action" value="plan">Save the day</button>
+      <button class="quiet" name="action" value="none">No reminder</button>
+      <button class="quiet" name="action" value="done">I followed up today</button></p>
+  </form>
+</section>
+{% endif %}
+
+{% if a.status != "draft" %}
+<section class="draft" aria-labelledby="text">
+  <h2 id="text">{{ "The text you approved" if a.approved_at else "The text" }}</h2>
+  {{ text_fields(text, locked=True) }}
+</section>
+{% endif %}
+
+<section aria-labelledby="history">
+  <h2 id="history">History</h2>
+  <ol class="history">
+    {% for e in a.events %}
+    <li>{{ e.at | local_day }}: {{ event_names[e.kind] }}{% if e.note %}. <span>{{ e.note }}</span>{% endif %}</li>
+    {% endfor %}
+  </ol>
+</section>
+{% endblock %}

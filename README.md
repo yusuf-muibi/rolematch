@@ -2,7 +2,7 @@
 
 Finds jobs that fit a CV, explains the match and prepares applications for approval. Nothing is sent without the user approving it.
 
-**Status: in progress.** Collecting jobs, scoring them and the web dashboard work. Application drafts come next.
+**Status: in progress.** Collecting jobs, scoring them, the web dashboard, application drafts, approval and follow up tracking work. Next comes making it easy for other people to set up.
 
 ## What works now
 
@@ -12,6 +12,8 @@ Finds jobs that fit a CV, explains the match and prepares applications for appro
 * Scores each job out of 100 against a CV profile, and shows the matches, the gaps and the reason for every point.
 * Respects each site's limit on visits, even after a restart, a crash or two runs at once.
 * Shows the matches in a private web dashboard that works on a phone, with search and filters.
+* Drafts an email and a cover letter for a job, using only facts you wrote down yourself.
+* Keeps each application you approve, records what happened to it, and says when to follow up.
 * Serves the same results through a private API.
 
 ![The dashboard with invented jobs, best fit first](docs/dashboard.png)
@@ -51,6 +53,29 @@ The rules are plain and use no AI, so the same advert and profile always get the
 
 This example uses an invented advert and the invented person in `profile.example.toml`.
 
+## How a draft is written
+
+You keep a short list of true facts in `private/cv.toml`, such as "Built a payments API in Python". For each job, rolematch picks up to four that best show what the advert asks for and places them in a plain email and cover letter.
+
+* Your facts are repeated as you wrote them. No AI is used, so nothing can be invented.
+* A skill you are still learning is called learning. A gap is never claimed, and is listed beside the draft so you can decide what to say.
+* You can edit the text in the page, then save it as a draft or approve it. Nothing is sent.
+
+`cv.example.toml` shows the format with an invented person.
+
+## How an application is tracked
+
+![Applications grouped by what they need next, with invented jobs](docs/applications.png)
+
+1. **Draft.** Edit the words until they are right.
+2. **Approved.** The words are locked. To change them, make it a draft again and approve it again.
+3. **Applied.** You send it yourself, then say which day. It cannot be marked as sent without your approval first.
+4. **Interview, offer, turned down or withdrawn.** You record each step, with a note if you want one. A wrong click can be taken back, and the history keeps every step.
+
+Seven days after you apply, the dashboard says a follow up is due and suggests a short message for you to send. Saying you followed up sets the next reminder a week later. You can choose another day or turn the reminder off.
+
+If the same application is open in two tabs, the older one cannot overwrite the newer one, and the words you typed are shown so you can keep them. Approving happens only in the browser. The API can read applications but has no way to approve one.
+
 ## Where the jobs come from
 
 | Site | How it is read | Shortest gap between visits |
@@ -63,7 +88,7 @@ Every job keeps its original link and names the site it came from. The API needs
 
 ## Run it
 
-You need Python 3.12 or newer and PostgreSQL.
+You need Python 3.12 or newer and PostgreSQL. Reminders use the date in Lagos. Set `ROLEMATCH_TIMEZONE`, such as `Europe/London`, for another place. To try it alone on one computer without PostgreSQL, set `DATABASE_URL=sqlite:///rolematch.db`.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -74,6 +99,7 @@ alembic upgrade head
 python -m app.collect     # read the sites
 python -m app.report      # see what was found
 mkdir -p private && cp profile.example.toml private/profile.toml   # then describe your own CV in it
+cp cv.example.toml private/cv.toml             # then write your own facts for drafts
 python -m app.match       # see the best matches and why
 uvicorn app.main:app      # start the dashboard and the API
 ```
@@ -94,6 +120,9 @@ curl -H "Authorization: Bearer $ROLEMATCH_API_KEY" "localhost:8000/api/jobs?role
 | `GET /api/jobs/{id}` | One job with its full description |
 | `GET /api/matches` | Open jobs with their scores, best first. Filters: `role`, `reach`, `min_score`, `limit`, `offset` |
 | `GET /api/jobs/{id}/match` | The score for one job, with matches and gaps |
+| `GET /api/jobs/{id}/draft` | An email and cover letter for one job, and what to check first |
+| `GET /api/applications` | Your applications, follow ups first. Filters: `status`, `due=true` |
+| `GET /api/applications/{id}` | One application with its text and history |
 | `GET /api/sources` | When each site was last read, and any problem |
 
 ## Tests
@@ -114,11 +143,16 @@ Tests use invented adverts and never contact the sites. They run on SQLite by de
 * Changing a rule affects new jobs only. Jobs already stored keep their mark.
 
 * The first page after a restart is slow with many jobs, because every advert is read again. With 1,500 long invented adverts it took about 6 seconds, then about 0.1.
+* Drafts are plain and follow one pattern. Add a line about why you want that job before you send one.
+* Follow ups show in the dashboard only. No email or phone reminder is sent.
+* Each job has at most one application.
 * The dashboard is for one person. It has one key and no accounts.
 
 ## Privacy
 
-CVs, contact details and API keys stay out of this repository. Your profile lives in `private/`, which git ignores. It holds only roles, years, skills and degree, and a file with anything else in it is refused. Scores are worked out when asked for and never stored.
+CVs, contact details and API keys stay out of this repository. Your profile lives in `private/`, which git ignores. It holds only roles, years, skills and degree, and a file with anything else in it is refused. The facts for drafts, with your name and contact details, live beside it in `private/cv.toml`. Scores are worked out when asked for and never stored.
+
+Applications you save are stored in your own database, with the name and contact details written in them. Choose a database only you can open.
 
 The browser cookie holds a signed end date, not the key. Signing out clears it from that browser, and changing the key ends every session. Away from your own computer the cookie needs HTTPS. The pages run no scripts and load nothing from other sites.
 

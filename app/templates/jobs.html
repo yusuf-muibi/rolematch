@@ -3,6 +3,7 @@
 {% block title %}Your matches, rolematch{% endblock %}
 {% block main %}
 {% if problem %}<p class="notice" role="status"><strong>Jobs are not scored.</strong> {{ problem }}</p>{% endif %}
+{% if due %}<p class="notice" role="status"><strong>{{ due }} follow {{ "up is" if due == 1 else "ups are" }} due.</strong> <a href="/applications">See your applications</a></p>{% endif %}
 <h1>{% if problem %}Open jobs{% else %}Your matches{% endif %}</h1>
 
 <form class="filters" method="get" action="/">
@@ -56,6 +57,7 @@
       <p>{{ job.company }}{% if job.location %}, {{ job.location }}{% endif %}</p>
       <p class="facts">
         <span class="reach {{ job.reach }}">{{ reach_names[job.reach] }}</span>
+        {% if job.id in statuses %}<span class="status">{{ status_names[statuses[job.id]] }}</span>{% endif %}
         {% if job.expires_at %}<span>Closes {{ job.expires_at | last_day }}</span>
         {% elif job.posted_at %}<span>Posted {{ job.posted_at | day }}</span>{% endif %}
         <span>From {% for l in job.listings %}{{ sources[l.source].credit }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
