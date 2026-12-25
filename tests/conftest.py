@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from app import models  # noqa: F401
 from app.db import Base
 
-NOW = datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc)
+# Today at noon. With a fixed date, the invented jobs would expire and the tests would fail one day.
+NOW = datetime.now(timezone.utc).replace(hour=12, minute=0, second=0, microsecond=0)
 
 
 @pytest.fixture
