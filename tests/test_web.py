@@ -46,7 +46,7 @@ def web(visitor):
 
 def listed(response):
     assert response.status_code == 200, response.text
-    return re.findall(r'<h2><a href="/jobs/\d+">(.*?)</a>', response.text)
+    return re.findall(r'<h3><a href="/jobs/\d+">(.*?)</a>', response.text)
 
 
 def some_jobs(now):
