@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "parts.html" import scale, where %}
+{% from "parts.html" import how_facts, scale, where %}
 {% set place = "matches" %}
 {% set when, soon = closing %}
 {% block title %}{{ job.title }}, rolematch{% endblock %}
@@ -37,7 +37,10 @@
     <a class="button plain" href="{{ l.url }}" target="_blank" rel="noopener noreferrer">Open on {{ sources[l.source].credit }}</a>
     {% endfor %}
   </p>
+  <h3>How to apply</h3>
+  {{ how_facts(how) }}
   {% if match %}
+  <h3>Where the points came from</h3>
   <dl class="parts">
     {% for part in match.parts %}
     <div><dt>{{ part.name | capitalize }}</dt> <dd class="points">{{ part.points }} of {{ part.out_of }}</dd> <dd>{{ part.reason }}</dd></div>

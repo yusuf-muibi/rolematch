@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 
+from .answers import AnswersError, answers_path, load_answers, read_answers
 from .auth import require_session
 from .cv import CVError, cv_path, load_cv, read_cv
 from .profile import ROOT, ProfileError, load_profile, profile_path, read_profile
@@ -19,7 +20,10 @@ PARTS = {
                 "read": read_profile, "example": "profile.example.toml"},
     "facts": {"title": "Facts for letters", "for": "to write drafts", "path": cv_path, "load": load_cv,
               "read": read_cv, "example": "cv.example.toml"},
+    "answers": {"title": "Answers for forms", "for": "ready to paste, if you want them", "path": answers_path,
+                "load": load_answers, "read": read_answers, "example": "answers.example.toml"},
 }
+MISTAKES = (ProfileError, CVError, AnswersError)
 router = APIRouter(include_in_schema=False, dependencies=[Depends(require_session)])
 
 
@@ -37,7 +41,7 @@ def problem_with(part):
     try:
         part["load"]()
         return ""
-    except (ProfileError, CVError) as error:
+    except MISTAKES as error:
         return str(error).removesuffix(" on the Profile page")
 
 
@@ -74,7 +78,7 @@ def save_part(request: Request, name: str, text: Annotated[str, Form(max_length=
     text = text.replace("\r\n", "\n").strip() + "\n"
     try:
         part["read"](text)
-    except (ProfileError, CVError) as error:
+    except MISTAKES as error:
         return show(request, 422, typed={name: text}, refused={name: str(error).removesuffix(" on the Profile page")})
     save(part["path"](), text)
     return RedirectResponse(f"/profile?saved={name}", 303)

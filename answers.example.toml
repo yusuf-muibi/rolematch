@@ -1,0 +1,10 @@
+# An invented person, to show the form. Put your own answers in place of these, on the Profile page.
+# Each line is a question that forms often ask, and your answer. Add or remove any.
+
+"Notice period" = "One month"
+"Expected salary" = "₦600,000 a month, open to discussion"
+"Where do you live?" = "Yaba, Lagos"
+"NYSC" = "Completed in 2021"
+"LinkedIn" = "https://www.linkedin.com/in/ada-example"
+"Why do you want to work here?" = """
+I like building tools that people depend on every day, and your product is one of them."""

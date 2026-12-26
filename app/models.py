@@ -24,6 +24,8 @@ class Job(Base):
     years_max: Mapped[int | None] = mapped_column(Integer)
     salary: Mapped[str] = mapped_column(String(200), default="")
     description: Mapped[str] = mapped_column(Text, default="")
+    # What the site shows under "how to apply". None means nobody has looked yet.
+    apply_text: Mapped[str | None] = mapped_column(Text)
     posted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, index=True)
     expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     first_seen_at: Mapped[datetime] = mapped_column(UTCDateTime)
@@ -72,6 +74,8 @@ class Application(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"), unique=True)
     status: Mapped[str] = mapped_column(String(20), index=True)
+    send_to: Mapped[str] = mapped_column(String(600), default="")
+    copy_to: Mapped[str] = mapped_column(String(600), default="")
     subject: Mapped[str] = mapped_column(String(600))
     email: Mapped[str] = mapped_column(Text)
     cover_letter: Mapped[str] = mapped_column(Text, default="")

@@ -58,7 +58,9 @@ The cookie needs HTTPS away from your own computer, which Railway provides. The 
 * Reads the sites again by itself for as long as it runs, on your computer or on a server.
 * Respects each site's limit on visits, even after a restart, a crash or two runs at once.
 * Shows the matches in a private web dashboard with search and filters, for a computer or a phone, in light or dark.
-* Drafts an email and a cover letter for a job, using only facts you wrote down yourself.
+* Reads how each advert wants to be answered: which address, which subject line and what to attach, or which website.
+* Drafts an email and a cover letter for a job, using only facts you wrote down yourself, addressed the way the advert asks.
+* Keeps your answers to the questions that forms repeat, ready to paste.
 * Keeps each application you approve, records what happened to it, and says when to follow up.
 * Serves the same results through a private API.
 
@@ -112,6 +114,14 @@ You keep a short list of true facts in `private/cv.toml`, such as "Built a payme
 * You can edit the text in the page, then save it as a draft or approve it. Nothing is sent.
 
 `cv.example.toml` shows the format with an invented person.
+
+## How an advert is answered
+
+rolematch looks for the part that says how to apply and picks out the address, who gets a copy, the subject line and what to attach. "Use the job title as subject" becomes the title of that job. An approved email opens in your own email program with one click, and you attach your CV.
+
+It always shows the advert's own words beside what it understood. When it is unsure it gives no address, because a wrong one would send your CV to a stranger. It also warns when an advert mentions a payment, or uses a free email address instead of the company's own.
+
+For jobs that use a form, keep your usual answers under **Answers for forms** on the Profile page. They appear beside the approved application, each with a copy button. Links to forms are never opened by rolematch.
 
 ## How an application is tracked
 
@@ -185,6 +195,7 @@ Tests use invented adverts and never contact the sites. They run on SQLite by de
 * Scoring knows the skills listed in `app/skills.py`. Other requirements are noticed only when they are written as names, such as SAP or Salesforce. Plain words such as "welding" are missed, as are some names in lines where most words have capitals. Now and then an ordinary phrase with capitals is listed by mistake.
 * The scoring rules were tested on invented adverts written in the style of real ones, not yet on a large set of real adverts.
 * A score is a guide to what to read first, not a forecast of being hired.
+* How to apply is read by rules, so an unusual wording can be missed. Check the address and subject before you send.
 * The location rules read English phrases. When unsure they say `check`, not `open`.
 * Changing a rule about roles or location affects new jobs only. Jobs already stored keep their mark, except that `alembic upgrade head` moves stored data scientist jobs to their own role. Changes to scoring apply to every job at once.
 * The first page after a restart is slow with many jobs, because every advert is read again. With 1,500 long invented adverts it took about 6 seconds, then about 0.1.

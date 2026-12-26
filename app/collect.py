@@ -91,6 +91,7 @@ def _refresh(job, raw, now, only_advert=False):
     if len(raw.description) > len(job.description):
         job.description = raw.description
     job.salary = job.salary or raw.salary
+    job.apply_text = raw.apply_text or job.apply_text or raw.apply_text  # "" says it was looked for and not there
     if job.years_min is None:
         job.years_min, job.years_max = raw.years
 
@@ -115,7 +116,7 @@ def save(session, source, raw, role, now):
             fingerprint=mark, title=raw.title, company=raw.company, role=role,
             reach=raw.reach, reach_reason=raw.reach_reason[:300], location=raw.location,
             years_min=raw.years[0], years_max=raw.years[1], salary=raw.salary,
-            description=raw.description, posted_at=raw.posted_at, expires_at=raw.expires_at,
+            description=raw.description, apply_text=raw.apply_text, posted_at=raw.posted_at, expires_at=raw.expires_at,
             first_seen_at=now, last_seen_at=now,
         )
         session.add(job)
@@ -126,8 +127,9 @@ def save(session, source, raw, role, now):
 
 
 def known_adverts(session, source, ids):
-    return set(session.scalars(select(Listing.external_id).where(
-        Listing.source == source.name, Listing.external_id.in_(ids))))
+    """Those that need not be opened again. One stored before rolematch read how to apply is opened once more."""
+    return set(session.scalars(select(Listing.external_id).join(Listing.job).where(
+        Listing.source == source.name, Listing.external_id.in_(ids), Job.apply_text.is_not(None))))
 
 
 def mark_seen(session, source, ids, now):

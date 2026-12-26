@@ -215,6 +215,10 @@ ul.plain { margin-top: .75rem; display: grid; gap: .375rem; }
 .you .scale .lost { fill: #00000040; }
 .you .actions { margin: 1.5rem 0; display: grid; }
 .flag { margin-top: .75rem; }
+.parts dd.long:last-child { color: var(--on-you); font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+details { margin-top: .75rem; }
+summary { cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+.you .prose { font-size: .9375rem; line-height: 1.55; overflow-wrap: anywhere; }
 .parts { display: grid; }
 .parts div { display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; padding: .75rem 0; border-top: 1px solid var(--you-line); }
 .parts dd:last-child:not(.points) { grid-column: 1 / -1; color: var(--on-you-soft); font-size: .9375rem; }

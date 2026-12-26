@@ -4,6 +4,7 @@
 !alembic.ini
 !profile.example.toml
 !cv.example.toml
+!answers.example.toml
 !migrations
 !app
 **/__pycache__
