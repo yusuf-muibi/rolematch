@@ -1,6 +1,6 @@
 # rolematch
 
-Finds jobs that fit a CV, explains the match and prepares applications for approval. Nothing is sent without the user approving it.
+Finds jobs that fit a CV, explains the match and prepares applications for approval. Nothing is sent until the user approves it and presses send.
 
 **Status: in progress.** Collecting jobs, scoring them, the web dashboard, application drafts, approval, follow up tracking, starting it with one command, and running it on a server work.
 
@@ -46,7 +46,11 @@ docker build -t rolematch .
 docker run -d -p 8000:8000 -v rolematch:/data -e ROLEMATCH_API_KEY=your-long-random-value rolematch
 ```
 
-The cookie needs HTTPS away from your own computer, which Railway provides. The server starts empty: jobs and applications from your computer are not moved.
+The cookie needs HTTPS away from your own computer, which Railway provides.
+
+**To move everything from your computer,** choose **Download a backup** on the Profile page there, and **Bring in a backup** on the Profile page of the server. Then connect Gmail again, after adding the server's address at Google.
+
+**Before you rely on it,** turn on **Ask for a code too** under **Signing in**. A stolen key alone then opens nothing. If you lose the phone, set `ROLEMATCH_SKIP_CODE=yes` where the server runs, sign in with the key, turn the code off and remove the setting.
 
 ## What works now
 
@@ -58,7 +62,13 @@ The cookie needs HTTPS away from your own computer, which Railway provides. The 
 * Reads the sites again by itself for as long as it runs, on your computer or on a server.
 * Respects each site's limit on visits, even after a restart, a crash or two runs at once.
 * Shows the matches in a private web dashboard with search and filters, for a computer or a phone, in light or dark.
-* Drafts an email and a cover letter for a job, using only facts you wrote down yourself.
+* Reads how each advert wants to be answered: which address, which subject line and what to attach, or which website.
+* Drafts an email and a cover letter for a job, using only facts you wrote down yourself, addressed the way the advert asks.
+* Can have Gemini write that email and letter around one employer, from the advert, their own website and your facts, then checks what it wrote.
+* Keeps your answers to the questions that forms repeat, ready to paste.
+* Sends an approved application from your own Gmail when you press the button, with the CV for that kind of role attached.
+* Finds the answers in your Gmail, says what each one looks like and asks you to confirm before anything changes.
+* Sends a follow up in the same conversation when you press the button, and can email you a short summary each morning.
 * Keeps each application you approve, records what happened to it, and says when to follow up.
 * Serves the same results through a private API.
 
@@ -107,11 +117,59 @@ This example uses an invented advert and the invented person in `profile.example
 
 You keep a short list of true facts in `private/cv.toml`, such as "Built a payments API in Python". For each job, rolematch picks up to four that best show what the advert asks for and places them in a plain email and cover letter.
 
-* Your facts are repeated as you wrote them. No AI is used, so nothing can be invented.
+* Your facts are repeated as you wrote them. No AI is used for this version, so nothing can be invented.
 * A skill you are still learning is called learning. A gap is never claimed, and is listed beside the draft so you can decide what to say.
 * You can edit the text in the page, then save it as a draft or approve it. Nothing is sent.
 
 `cv.example.toml` shows the format with an invented person.
+
+### Written around the employer
+
+The plain version is correct but reads like a form. Add a free key from [Google AI Studio](https://aistudio.google.com/apikey) on the Profile page, and every draft gets a button, **Write it for them**:
+
+1. The employer's website is found from the address or link in the advert, and its first page and its About page are read. Only public https sites are read, their `robots.txt` is followed, and shared job sites and free email addresses are skipped. Without a site, the advert alone is used.
+2. Gemini gets the advert, those words and your facts, skills, years and degrees. It does not get your name or contact details, which are added afterwards. Google may use what is sent on its free plan to improve its products.
+3. Plain rules compare the answer with what Gemini was given. Numbers, skills, names and addresses found in none of it are sent back once to be corrected. What is left is listed beside the draft, with everything the text says about the employer.
+4. You read it, change it and save it. Nothing is saved or sent by itself.
+
+These rules catch invented details, not every wrong impression, so read each sentence as your own. If Gemini is busy or refuses, you keep the plain version. `ROLEMATCH_GEMINI_MODEL` chooses another model.
+
+## How an advert is answered
+
+rolematch looks for the part that says how to apply and picks out the address, who gets a copy, the subject line and what to attach. "Use the job title as subject" becomes the title of that job. An approved email can go straight from your Gmail, or open in your own email program for you to send.
+
+It always shows the advert's own words beside what it understood. When it is unsure it gives no address, because a wrong one would send your CV to a stranger. It also warns when an advert mentions a payment, or uses a free email address instead of the company's own.
+
+For jobs that use a form, keep your usual answers under **Answers for forms** on the Profile page. They appear beside the approved application, each with a copy button. Links to forms are never opened by rolematch.
+
+## Connect your Gmail
+
+This is optional. Without it, you send approved applications yourself.
+
+1. With the Gmail account you apply with, open [Google's page for personal use](https://console.cloud.google.com/auth/overview/personal?apis=ws&clientType=web). It makes a sign in that works only for your own account, so Google has nothing to review.
+2. Keep **Web application**, and under **Authorized redirect URIs** add `http://localhost:8000/gmail/connected`, or `https://your-address/gmail/connected` for a server. The Profile page shows the exact one.
+3. Accept the terms, choose **Continue**, then **Download JSON**.
+4. In rolematch, open **Profile**, add that file, choose **Connect Gmail** and tick both boxes at Google.
+5. Add your CV as a PDF under **Your CVs**. You can add a different one for each kind of role.
+
+An approved application then has a **Send from my Gmail** button that shows who it goes to and what is attached.
+
+* rolematch never sees your password. It keeps a token in `private/gmail.json`, readable only by you. **Disconnect** ends it, and so does your Google Account.
+* Before it asks Gmail to send, it saves that it is sending. A double click or a second tab cannot send the same application twice.
+* If the connection breaks at the wrong moment, it says it is not certain and asks you to look in Sent. It never tries again by itself.
+
+## How answers are found
+
+While rolematch runs, it looks in your connected Gmail every 15 minutes for mail about jobs you applied to: in the same conversation, from the company's own address, or from a hiring system that names the company. Job alerts and newsletters are left out.
+
+* A receipt such as "we have received your application" is written into the history by itself.
+* Anything else waits for you. It says "This looks like an interview", shows the first words, and you choose what it is. A wrong guess about a no or an interview could cost you, so rolematch never decides.
+* An email that could not be delivered is shown too, so a wrong address does not go unnoticed.
+* An answer that mentions a payment is marked.
+
+Only the sender, the subject and the first 700 characters are kept, in your own database. Other mail is not stored.
+
+**The morning email** is off until you turn it on under **Your Gmail** on the Profile page. It goes from your own address to yourself, once a day after seven, and only when there is something to say: answers, follow ups, jobs about to close, and new matches of 70 or more.
 
 ## How an application is tracked
 
@@ -119,12 +177,18 @@ You keep a short list of true facts in `private/cv.toml`, such as "Built a payme
 
 1. **Draft.** Edit the words until they are right.
 2. **Approved.** The words are locked. To change them, make it a draft again and approve it again.
-3. **Applied.** You send it yourself, then say which day. It cannot be marked as sent without your approval first.
+3. **Applied.** It went from your Gmail, or you sent it yourself and say which day. It cannot be marked as sent without your approval first.
 4. **Interview, offer, turned down or withdrawn.** You record each step, with a note if you want one. A wrong click can be taken back, and the history keeps every step.
 
-Seven days after you apply, the dashboard says a follow up is due and suggests a short message for you to send. Saying you followed up sets the next reminder a week later. You can choose another day or turn the reminder off.
+Seven days after you apply, the dashboard says a follow up is due and suggests a short message. With Gmail connected, you can edit it and send it from there, in the same conversation. Saying you followed up sets the next reminder a week later. You can choose another day or turn the reminder off.
 
 If the same application is open in two tabs, the older one cannot overwrite the newer one, and the words you typed are shown so you can keep them. Approving happens only in the browser. The API can read applications but has no way to approve one.
+
+## Backups
+
+Every day a copy of the database goes to `private/backups`, and the last seven are kept. **Download a backup** on the Profile page gives one file with your jobs, applications, profile and CVs. It never holds your key or the Gmail connection.
+
+Bringing a backup in replaces what is there. All of it is checked first, so a wrong file changes nothing, and what was there stays in `private/backups` in case it was a mistake. With PostgreSQL, use the backups of that database instead.
 
 ## Where the jobs come from
 
@@ -152,7 +216,7 @@ python -m app.match       # see the best matches and why
 uvicorn app.main:app      # start the dashboard and the API
 ```
 
-The API takes the same key:
+The API takes the same key. It is closed while signing in needs a code:
 
 ```bash
 curl -H "Authorization: Bearer $ROLEMATCH_API_KEY" "localhost:8000/api/jobs?role=backend_engineer&reach=nigeria&reach=open"
@@ -185,20 +249,23 @@ Tests use invented adverts and never contact the sites. They run on SQLite by de
 * Scoring knows the skills listed in `app/skills.py`. Other requirements are noticed only when they are written as names, such as SAP or Salesforce. Plain words such as "welding" are missed, as are some names in lines where most words have capitals. Now and then an ordinary phrase with capitals is listed by mistake.
 * The scoring rules were tested on invented adverts written in the style of real ones, not yet on a large set of real adverts.
 * A score is a guide to what to read first, not a forecast of being hired.
+* How to apply is read by rules, so an unusual wording can be missed. Check the address and subject before you send.
 * The location rules read English phrases. When unsure they say `check`, not `open`.
 * Changing a rule about roles or location affects new jobs only. Jobs already stored keep their mark, except that `alembic upgrade head` moves stored data scientist jobs to their own role. Changes to scoring apply to every job at once.
 * The first page after a restart is slow with many jobs, because every advert is read again. With 1,500 long invented adverts it took about 6 seconds, then about 0.1.
-* Drafts are plain and follow one pattern. Add a line about why you want that job before you send one.
+* Without a Gemini key, drafts are plain and follow one pattern. Add a line about why you want that job before you send one.
+* Writing with Gemini has been tested against a pretend Gemini and pretend websites, not yet with a real key.
 * The job sites are read only while rolematch runs. A site that refuses or breaks is left alone for its full gap. When your computer had no internet, it tries again after 10 minutes.
 * Running by itself on your own computer is made for Windows.
 * `start.py` opens the dashboard on this computer only. To open it on your phone, put it on a server.
-* Follow ups show in the dashboard only. No email or phone reminder is sent.
+* What an answer looks like is judged by English phrases, so an unusual one is only called an answer.
+* Mail about an application that names neither the company nor its address is not found.
 * Each job has at most one application.
 * The dashboard is for one person. It has one key and no accounts.
 
 ## Privacy
 
-CVs, contact details and API keys stay out of this repository. Your profile lives in `private/`, which git ignores, or on the volume of your own server. It holds only roles, years, skills and degree, and a file with anything else in it is refused. The facts for drafts, with your name and contact details, live beside it in `private/cv.toml`. Scores are worked out when asked for and never stored.
+CVs, contact details and API keys stay out of this repository. Your profile lives in `private/`, which git ignores, or on the volume of your own server. It holds only roles, years, skills and degree, and a file with anything else in it is refused. The facts for drafts, with your name and contact details, live beside it in `private/cv.toml`, with your CVs in `private/cvs`, the Gmail token in `private/gmail.json` and the Gemini key, if you add one, in `private/gemini.json`. Scores are worked out when asked for and never stored.
 
 Applications you save are stored in your own database, with the name and contact details written in them. Choose a database only you can open.
 

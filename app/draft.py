@@ -3,6 +3,7 @@ every claim is a line from private/cv.toml or private/profile.toml. Nothing is s
 
 Print one with: python -m app.draft JOB_NUMBER"""
 import argparse
+import re
 import sys
 
 from pydantic import BaseModel
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from .advert import read_advert
 from .cv import CVError, load_cv
+from .how_to_apply import for_job
 from .match import score
 from .profile import ProfileError, in_words, load_profile
 
@@ -21,6 +23,8 @@ FIELDS = {"backend_engineer": "backend engineering", "ai_engineer": "AI engineer
 
 
 class Draft(BaseModel):
+    send_to: str = ""
+    copy_to: str = ""
     subject: str
     email: str
     cover_letter: str
@@ -51,29 +55,45 @@ def _choose(cv, needs):
     relevant = len(chosen)
     if not chosen:
         chosen = left[:2]
-    best = chosen[0]
-    order = {id(fact): n for n, (_, fact) in enumerate((p, f) for p in places for f in p.facts)}
-    return best, sorted(chosen, key=lambda pair: order[id(pair[1])]), relevant
+    return chosen[0], _in_order(cv, chosen), relevant
 
 
-def _sentence(place, fact, again=False):
+def _for_the_email(cv, best, chosen, relevant):
+    """The fact that fits best with another from the same job, then one from somewhere else. An email is read faster than a letter."""
+    place, fact = best
+    beside = next(((p, f) for p, f in chosen if p is place and f is not fact), None)
+    if beside is None and hasattr(place, "company"):
+        beside = next(((place, f) for f in place.facts if f is not fact), None)
+    other = next((pair for pair in chosen[:relevant or None] if pair[0] is not place), None)
+    return [*_in_order(cv, filter(None, [best, beside])), *([other] if other else [])]
+
+
+def _in_order(cv, pairs):
+    """Each once, as in the user's file, so the latest job comes first."""
+    order = {id(f): n for n, f in enumerate(f for p in [*cv.work, *cv.projects] for f in p.facts)}
+    return sorted({id(fact): (place, fact) for place, fact in pairs}.values(), key=lambda pair: order[id(pair[1])])
+
+
+def _sentence(place, fact, again=0):
     if again:
-        return f"I also {fact.did}."
+        return f"I also {fact.did}." if again % 2 else f"On top of that, I {fact.did}."
     if hasattr(place, "company"):
-        return f"As {place.title} at {place.company}, I {fact.did}."
-    return f"For the project {place.name}, I {fact.did}."
+        return f"In my work as {place.title} at {place.company}, I {fact.did}."
+    return f"In my project {place.name}, I {fact.did}."
 
 
 def _paragraphs(chosen):
     """One paragraph for each job or project."""
-    out, last = [], None
+    out, last, again = [], None, 0
     for place, fact in chosen:
         if place is last:
-            out[-1] += " " + _sentence(place, fact, again=True)
+            again += 1
+            out[-1] += " " + _sentence(place, fact, again)
         else:
+            again = 0
             out.append(_sentence(place, fact))
             if getattr(place, "link", ""):
-                out[-1] += f" You can see it at {place.link}."
+                out[-1] += f" The code is at {place.link}."
         last = place
     return out
 
@@ -82,7 +102,13 @@ def _years(profile, job):
     years = next((r.years for r in profile.roles if r.name == job.role), 0)
     if years < 1:
         return ""
-    return f"I have {in_words(years)} of experience in {FIELDS[job.role]}."
+    return f"{in_words(years)} of experience in {FIELDS[job.role]}"
+
+
+def _in_a_sentence(skill):
+    """'Data visualisation' is written small in the middle of a sentence. Names such as Power BI and Hugging Face stay as they are."""
+    ordinary = re.fullmatch(r"[A-Z][a-z]+(?: [a-z]+)+", skill) or skill in ("Budgeting", "Microservices", "Monitoring", "Statistics")
+    return skill[0].lower() + skill[1:] if ordinary else skill
 
 
 def _skills(match):
@@ -94,9 +120,9 @@ def _skills(match):
             group.append(found.shown_by)
     out = []
     if known:
-        out.append(f"Relevant to your advert, I have worked with {listing(known[:8])}.")
+        out.append(f"Of what your advert asks for, I have worked with {listing(map(_in_a_sentence, known[:8]))}.")
     if learning:
-        out.append(f"I am currently learning {listing(learning[:4])}.")
+        out.append(f"I am currently learning {listing(map(_in_a_sentence, learning[:4]))}.")
     return " ".join(out)
 
 
@@ -106,18 +132,31 @@ def write_draft(job, profile, cv):
     company = job.company or "your company"
     apply = f"I am applying for the {job.title} position at {company}."
     years, skills = _years(profile, job), _skills(match)
+    degree = f"a {cv.education[0].award} from {cv.education[0].school}" if cv.education else ""
+    have = " and ".join(filter(None, [f"have {years}" if years else "", f"hold {degree}" if degree else ""]))
+    first = f"{apply} I {have}." if have else apply
+    short = _for_the_email(cv, best, chosen, relevant)
     sign = "\n".join(["Kind regards,", cv.name, *cv.contact])
 
     email = "\n\n".join(filter(None, [
-        "Dear Hiring Team,", " ".join(filter(None, [apply, years])), _sentence(*best), skills,
-        "I would welcome the chance to talk about the role.", sign]))
-    degree = f"I hold a {cv.education[0].award} from {cv.education[0].school}." if cv.education else ""
+        "Dear Hiring Team,", first, *_paragraphs(short), skills,
+        "My CV is attached. I would welcome the chance to talk about the role and how I can help your team.", sign]))
     letter = "\n\n".join(filter(None, [
-        "Dear Hiring Team,", " ".join(filter(None, [apply, years])), *_paragraphs(chosen),
-        " ".join(filter(None, [skills, degree])),
+        "Dear Hiring Team,", first, *_paragraphs(_in_order(cv, [*chosen, *short])), skills,
         "I would welcome the chance to talk about how I can help your team. Thank you for your time.", sign]))
 
-    checks = ["Read the advert for how to apply, and attach your CV yourself."]
+    how = for_job(job, cv.name)
+    if how.way == "email":
+        checks = [f"Attach: {', '.join(how.attach)}."]
+        if not how.subject:
+            checks.append("The advert asks for no special subject, so this one is rolematch's own.")
+    elif how.way == "site":
+        checks = [f"They take applications on {how.site or 'a website'}, so copy what you need from here."]
+    elif how.unread:
+        checks = []
+    else:
+        checks = ["The advert does not say clearly how to apply, so open it before you send anything."]
+    checks += [f"{check}." for check in how.checks]
     if not relevant:
         checks.append("No fact in your CV file shows a skill this advert names, so the first ones were used.")
     unlisted = {s for _, fact in chosen for s in fact.shows} & {s for n in advert.needs for s in n.skills}
@@ -130,7 +169,8 @@ def write_draft(job, profile, cv):
     if match.unknown:
         checks.append("The advert also requires these, which rolematch does not know: " + ", ".join(match.unknown))
     checks += match.warnings
-    return Draft(subject=f"Application for {job.title}: {cv.name}", email=email, cover_letter=letter, checks=checks)
+    return Draft(send_to=", ".join(how.to), copy_to=", ".join(how.copy),
+                 subject=how.subject or f"Application for {job.title}: {cv.name}", email=email, cover_letter=letter, checks=checks)
 
 
 def write_follow_up(job, subject, applied_on, cv):
@@ -162,6 +202,8 @@ def main(argv=None):
             print("Job not found")
             return 1
         draft = write_draft(job, profile, cv)
+    if draft.send_to:
+        print(f"TO\n{draft.send_to}" + (f"\nCopy to: {draft.copy_to}" if draft.copy_to else "") + "\n\n")
     print(f"EMAIL\nSubject: {draft.subject}\n\n{draft.email}\n\n\nCOVER LETTER\n\n{draft.cover_letter}\n\n\nCHECK FIRST")
     for check in draft.checks:
         print(f"* {check}")

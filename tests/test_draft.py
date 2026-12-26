@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app import collect, draft as drafting
 from app.cv import CV, CVError, load_cv
 from app.db import Base
-from app.draft import listing, write_draft
+from app.draft import _in_a_sentence, listing, write_draft
 from app.models import Job
 from app.profile import load_profile
 from tests.test_collect import raw, source
@@ -29,10 +29,11 @@ def profile():
 def test_uses_the_facts_that_fit_the_advert(cv, profile):
     draft = write_draft(job(), profile, cv)
     assert draft.subject == "Application for Backend Engineer: Ada Example"
-    assert "I am applying for the Backend Engineer position at Example Ltd. I have 3 years" in draft.email
-    assert ("As Backend Developer at Example Pay, I built a payments API in Python and FastAPI "
-            "that handles 2,000 orders a day.") in draft.email
-    assert "For the project Shelf, I packaged" in draft.cover_letter
+    assert ("I am applying for the Backend Engineer position at Example Ltd. I have 3 years of experience in backend engineering "
+            "and hold a BSc in Computer Science from Example University.") in draft.email
+    assert ("In my work as Backend Developer at Example Pay, I built a payments API in Python and FastAPI "
+            "that handles 2,000 orders a day. I also ") in draft.email
+    assert "In my project Shelf, I packaged" in draft.cover_letter
     assert "BSc in Computer Science from Example University" in draft.cover_letter
     assert draft.cover_letter.endswith("Kind regards,\nAda Example\nada@example.com")
 
@@ -58,13 +59,18 @@ def test_learning_is_called_learning_and_implied_skills_use_their_real_name(cv, 
     assert "I have more than a year of experience in data analysis" in text
 
 
+def test_ordinary_words_are_small_in_a_sentence_and_names_are_not():
+    said = [_in_a_sentence(s) for s in ("Data visualisation", "Large language models", "Statistics", "Power BI", "Hugging Face", "REST APIs", "Excel", "dbt")]
+    assert said == ["data visualisation", "large language models", "statistics", "Power BI", "Hugging Face", "REST APIs", "Excel", "dbt"]
+
+
 def test_a_role_outside_the_profile_claims_no_years(cv, profile):
     assert "years of experience" not in write_draft(job(role="project_manager"), profile, cv).cover_letter
 
 
 def test_an_advert_that_says_little(cv, profile):
     draft = write_draft(job(description="Join us", company=""), profile, cv)
-    assert "at your company." in draft.email and "Relevant to your advert" not in draft.email
+    assert "at your company." in draft.email and "Of what your advert asks for" not in draft.email
     assert any("No fact" in check for check in draft.checks)
     assert "Example Pay" in draft.cover_letter
 
@@ -80,7 +86,7 @@ def test_facts_from_one_place_share_a_paragraph(profile):
     cv = CV(name="A", work=[dict(title="Engineer", company="B", facts=[
         dict(did="Built APIs in Python"), dict(did="Ran PostgreSQL"), dict(did="Used Docker daily")])])
     letter = write_draft(job(), profile, cv).cover_letter
-    assert "As Engineer at B, I built APIs in Python. I also ran PostgreSQL. I also used Docker daily." in letter
+    assert "In my work as Engineer at B, I built APIs in Python. I also ran PostgreSQL. On top of that, I used Docker daily." in letter
 
 
 @pytest.mark.parametrize("written, used", [

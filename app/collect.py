@@ -91,6 +91,7 @@ def _refresh(job, raw, now, only_advert=False):
     if len(raw.description) > len(job.description):
         job.description = raw.description
     job.salary = job.salary or raw.salary
+    job.apply_text = raw.apply_text or job.apply_text or raw.apply_text  # "" says it was looked for and not there
     if job.years_min is None:
         job.years_min, job.years_max = raw.years
 
@@ -115,7 +116,7 @@ def save(session, source, raw, role, now):
             fingerprint=mark, title=raw.title, company=raw.company, role=role,
             reach=raw.reach, reach_reason=raw.reach_reason[:300], location=raw.location,
             years_min=raw.years[0], years_max=raw.years[1], salary=raw.salary,
-            description=raw.description, posted_at=raw.posted_at, expires_at=raw.expires_at,
+            description=raw.description, apply_text=raw.apply_text, posted_at=raw.posted_at, expires_at=raw.expires_at,
             first_seen_at=now, last_seen_at=now,
         )
         session.add(job)
@@ -126,8 +127,9 @@ def save(session, source, raw, role, now):
 
 
 def known_adverts(session, source, ids):
-    return set(session.scalars(select(Listing.external_id).where(
-        Listing.source == source.name, Listing.external_id.in_(ids))))
+    """Those that need not be opened again. One stored before rolematch read how to apply is opened once more."""
+    return set(session.scalars(select(Listing.external_id).join(Listing.job).where(
+        Listing.source == source.name, Listing.external_id.in_(ids), Job.apply_text.is_not(None))))
 
 
 def mark_seen(session, source, ids, now):
@@ -226,7 +228,19 @@ def report(results):
             print(f"{r.source}: {r.error}")
 
 
-def keep_reading(collect=collect_all, sleep=time.sleep):
+def look_after():
+    """Answers to applications, the morning email and the daily backup. Each decides for itself if it is time."""
+    from . import backup, inbox, morning
+    with Session(get_engine()) as session:
+        found = inbox.check(session)
+        if found:
+            print(f"{found} new {'answer' if found == 1 else 'answers'} to your applications.", flush=True)
+    with Session(get_engine()) as session:
+        morning.send(session)
+    backup.daily()
+
+
+def keep_reading(collect=collect_all, sleep=time.sleep, also=look_after):
     """Never ends by itself. Each site still decides how often it may be read."""
     first = True
     while True:
@@ -238,6 +252,10 @@ def keep_reading(collect=collect_all, sleep=time.sleep):
             first = False
         except Exception as error:  # a full disk or a busy database must not end it for good
             log.error("Reading stopped early (%s). It is tried again in %d minutes.", type(error).__name__, CHECK_EVERY // 60)
+        try:
+            also()
+        except Exception as error:  # trouble with the mail must not stop the reading of jobs
+            log.error("Looking at your mail stopped early (%s). It is tried again in %d minutes.", type(error).__name__, CHECK_EVERY // 60)
         sleep(CHECK_EVERY)
 
 

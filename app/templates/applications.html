@@ -3,8 +3,14 @@
 {% block title %}Your applications, rolematch{% endblock %}
 {% block main %}
 <div class="title"><h1>Your applications</h1></div>
+{% if gmail %}
+<form class="look" method="post" action="/applications/check">
+  <p>{% if mail and mail.last_error %}<span class="problem">{{ mail.last_error }}.</span>{% elif mail and mail.last_success_at %}Your Gmail was checked for answers {{ ago(mail.last_success_at, now) }}.{% else %}Your Gmail has not been checked for answers yet.{% endif %}</p>
+  <button class="link">Check now</button>
+</form>
+{% endif %}
 {% for name, items in groups %}
-<section class="stage{% if name == "Follow up now" %} now{% elif name == "Finished" %} over{% endif %}">
+<section class="stage{% if name in ("They answered", "Follow up now") %} now{% elif name == "Finished" %} over{% endif %}">
   <h2>{{ name }} <small>{{ items | length }}</small></h2>
   <ul class="applications">
     {% for a in items %}
@@ -12,7 +18,7 @@
       <div><h3><a href="/applications/{{ a.id }}">{{ a.job.title }}</a></h3>
         <p class="who">{{ a.job.company }}</p></div>
       <p class="facts">
-        {% if name == "Follow up now" or name == "Finished" %}<span class="status">{{ status_names[a.status] }}</span>{% endif %}
+        {% if name in ("They answered", "Follow up now", "Finished") %}<span class="status">{{ status_names[a.status] }}</span>{% endif %}
         {% if a.applied_on %}<span>Sent {{ a.applied_on | day }}</span>{% endif %}
         {% if a.follow_up_on %}<span>Follow up {{ a.follow_up_on | day }}</span>{% endif %}
         {% if not a.applied_on and a.job.expires_at %}<span>Job closes {{ a.job.expires_at | last_day }}</span>{% endif %}

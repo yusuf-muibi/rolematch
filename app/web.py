@@ -1,30 +1,33 @@
 """The dashboard: plain pages made on the server. They work without scripts and load nothing from other sites."""
 import hashlib
 import re
+import time
 from datetime import timedelta
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from . import applications, present
+from . import applications, gemini, present, second_step
 from .auth import (COOKIE, SESSION_SECONDS, THIS_COMPUTER, api_key, cookie_settings, new_session, require_session, same,
                    session_is_valid)
 from .cv import CVError, load_cv
 from .db import Db, utcnow
 from .draft import write_draft
+from .how_to_apply import for_job
 from .match import DEGREE, EXPERIENCE, REACH, ROLE, SKILLS, rank, score
-from .models import Application, Job, SourceState
+from .models import Application, Job, Reply, SourceState
 from .profile import ProfileError, in_words, load_profile
 from .queries import open_jobs
 from .sources import SOURCES
 
 HERE = Path(__file__).parent
 PER_PAGE = 20
+WRONG_KEY_PAUSE = 0.5  # seconds, so guessing is slow
 THEME_COOKIE = "rolematch_theme"
 THEMES = {"auto": "Auto", "light": "Light", "dark": "Dark"}  # auto follows the computer or phone
 ROLE_NAMES = {
@@ -61,6 +64,13 @@ def day(value):
     return f"{value.day} {value:%b %Y}" if value else ""
 
 
+def mail_link(a):
+    """Opens the user's own email program with everything filled in. Only a CV cannot be attached this way."""
+    parts = {"cc": a.copy_to.replace(" ", ""), "subject": a.subject, "body": a.email.replace("\n", "\r\n")}
+    return f"mailto:{quote(a.send_to.replace(' ', ''), safe='@,')}?" + urlencode(
+        {name: value for name, value in parts.items() if value}, quote_via=quote)
+
+
 def last_day(expires_at):
     """An advert that ends at midnight was last open the day before."""
     return day(expires_at - timedelta(seconds=1)) if expires_at else ""
@@ -82,7 +92,7 @@ def static(name):
 
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters.update(day=day, short=lambda at: f"{at.day} {at:%b}", last_day=last_day, local_day=lambda at: day(applications.local(at)),
-                             marks=present.marks, lost=present.lost, words=present.words, in_words=in_words,
+                             marks=present.marks, lost=present.lost, words=present.words, in_words=in_words, mail_link=mail_link,
                              first_up=lambda text: text[:1].upper() + text[1:])
 templates.env.globals.update(role_names=ROLE_NAMES, reach_names=REACH_NAMES, sources=SOURCES, scores=SCORES,
                              status_names=STATUS_NAMES, themes=THEMES, hundred=HUNDRED, style=static("style.css"),
@@ -93,7 +103,7 @@ private = APIRouter(include_in_schema=False, dependencies=[Depends(require_sessi
 
 
 def page(request, name, status=200, **values):
-    values.update(on_this_computer=request.url.hostname in THIS_COMPUTER, theme=theme_in(request.cookies.get(THEME_COOKIE)), here=here(request))
+    values.update(code_needed=bool(second_step.secret()), on_this_computer=request.url.hostname in THIS_COMPUTER, theme=theme_in(request.cookies.get(THEME_COOKIE)), here=here(request))
     return templates.TemplateResponse(request, name, values, status_code=status, headers=HEADERS)
 
 
@@ -105,6 +115,8 @@ def here(request):
     """The page to come back to. After a form was refused, its address cannot be opened, so start again."""
     if request.method != "GET":
         return "/"
+    if request.url.path.startswith("/gmail/"):
+        return "/profile"  # those addresses work once
     return request.url.path + (f"?{request.url.query}" if request.url.query else "")
 
 
@@ -127,9 +139,12 @@ def login_page(request: Request):
 
 
 @router.post("/login")
-def login(request: Request, key: Annotated[str, Form(max_length=500)] = ""):
-    if not same(key.strip(), api_key()):
-        return page(request, "login.html", 401, problem="That key is not right.")
+def login(request: Request, key: Annotated[str, Form(max_length=500)] = "", code: Annotated[str, Form(max_length=20)] = ""):
+    # Which of the two was wrong is not said, and five wrong codes stop only someone who has the key.
+    if not same(key.strip(), api_key()) or not second_step.allowed(code):
+        time.sleep(WRONG_KEY_PAUSE)
+        return page(request, "login.html", 401, problem="That key or code is not right. After five wrong codes, wait ten minutes."
+                    if second_step.secret() else "That key is not right.")
     response = RedirectResponse("/", 303)
     response.set_cookie(value=new_session(), max_age=SESSION_SECONDS, **cookie_settings(request))
     return response
@@ -202,6 +217,7 @@ def dashboard(request: Request, db: Db, role: str = "", reach: str = "", q: str 
         groups = [{"slug": "plain", "name": "", "jobs": shown}] if shown else []
     return page(request, "jobs.html", groups=groups, statuses=statuses, total=len(found),
                 due=db.scalars(applications.listed(due_on=today)).all(),
+                answers=db.scalar(select(func.count()).select_from(Reply).where(Reply.state == "new")),
                 closing=lambda job: present.closing(job.expires_at, today),
                 chosen=chosen, filtered=bool(kept), problem=problem, visits=visits, current=current, pages=pages,
                 others=others, others_link="/?" + urlencode({**kept, "role": ANY_ROLE}), any_role=ANY_ROLE,
@@ -227,7 +243,7 @@ def draft_page(request: Request, job_id: int, db: Db):
         draft = write_draft(job, load_profile(), load_cv())
     except (ProfileError, CVError) as error:
         problem = str(error)
-    return page(request, "draft.html", job=job, draft=draft, problem=problem)
+    return page(request, "draft.html", job=job, draft=draft, problem=problem, how=for_job(job), can_write=bool(gemini.key()))
 
 
 @private.get("/jobs/{job_id:int}")
@@ -238,7 +254,7 @@ def job_page(request: Request, job_id: int, db: Db):
     profile, problem = my_profile()
     ended = job.expires_at is not None and job.expires_at <= utcnow()
     return page(request, "job.html", job=job, match=score(job, profile) if profile else None,
-                problem=problem, ended=ended, application=applications.for_job(db, job_id),
+                problem=problem, ended=ended, how=for_job(job), application=applications.for_job(db, job_id),
                 closing=present.closing(job.expires_at, applications.today()))
 
 

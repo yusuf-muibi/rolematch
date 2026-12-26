@@ -1,12 +1,14 @@
 {% extends "base.html" %}
-{% from "parts.html" import text_fields %}
+{% from "parts.html" import how_facts, text_fields, write_box %}
 {% set place = "matches" %}
 {% block title %}Draft for {{ job.title }}, rolematch{% endblock %}
 {% block main %}
 <p class="back"><a href="/jobs/{{ job.id }}">Back to the job</a></p>
 <h1 class="job">Draft for {{ job.title }}</h1>
 <p class="company"><b>{{ job.company }}</b></p>
+{% if trouble %}<p class="notice problem" role="alert">{{ trouble }} The plain version is below.</p>{% endif %}
 {% if draft %}
+{{ write_box(job, can_write) }}
 <form class="draft" id="draft" method="post" action="/jobs/{{ job.id }}/draft">
   {{ text_fields(draft) }}
 </form>
@@ -22,8 +24,10 @@
   {# The Enter key presses the first button, so approving must never be first. #}
   <p class="actions"><button class="plain" form="draft" name="approve" value="">Save as draft</button>
     <button form="draft" name="approve" value="yes">Save and approve</button></p>
+  <h3>How to apply</h3>
+  {{ how_facts(how) }}
   <h3>Nothing is sent</h3>
-  <p>Every claim comes from your own files. Edit the text, then save it as a draft or approve it. rolematch never sends anything: once approved, you send it yourself.</p>
+  <p>Edit the text, then save it as a draft or approve it. It leaves only when you press send on what you approved.</p>
   {% else %}
   <h2 id="check">Your facts</h2>
   <p>A draft uses only what you wrote about yourself, so nothing in it is made up.</p>

@@ -3,6 +3,84 @@
 {% block title %}Your profile, rolematch{% endblock %}
 {% block main %}
 <h1>Your profile</h1>
+
+<section class="details" aria-labelledby="gmail-title">
+  <h2 id="gmail-title">Your Gmail <small>to send applications you approve and find the answers</small></h2>
+  {% if trouble.gmail %}<p class="notice problem" role="alert">{{ trouble.gmail }}.</p>
+  {% elif saved == "gmail" and gmail %}<p class="notice" role="status"><strong>Connected.</strong></p>
+  {% elif saved == "disconnected" %}<p class="notice" role="status"><strong>Disconnected.</strong> rolematch can no longer use it.</p>{% endif %}
+  {% if gmail %}
+  <p class="now-set">Connected as <b>{{ gmail }}</b></p>
+  {% if saved == "morning" %}<p class="notice" role="status"><strong>Saved.</strong></p>{% endif %}
+  <form method="post" action="/gmail/morning">
+    <label class="tick"><input type="checkbox" name="on" value="yes"{% if morning %} checked{% endif %}> Email me each morning with strong new matches, answers and follow ups</label>
+    <p class="actions"><button>Save</button></p>
+  </form>
+  <form method="post" action="/gmail/disconnect"><p class="actions"><button class="plain">Disconnect</button></p></form>
+  {% elif has_client %}
+  <p class="now-set">Google asks you to allow two things: sending, and reading. Tick both.</p>
+  <p class="actions"><a class="button" href="/gmail/connect">Connect Gmail</a></p>
+  {% endif %}
+  {% if not gmail %}
+  <form method="post" action="/gmail/client" enctype="multipart/form-data">
+    <label for="client">{{ "Use another file from Google" if has_client else "The file you downloaded from Google" }}</label>
+    <input id="client" type="file" name="file" accept=".json,application/json" required>
+    <p class="actions"><button{% if has_client %} class="plain"{% endif %}>Add the file</button></p>
+  </form>
+  {% if not has_client %}
+  <details><summary>How to get that file</summary>
+    <ol class="setup">
+      <li>Open <a href="https://console.cloud.google.com/auth/overview/personal?apis=ws&amp;clientType=web" target="_blank" rel="noopener noreferrer">Google's page for personal use</a> with the Gmail account you apply with.</li>
+      <li>Keep <b>Web application</b>, and under <b>Authorized redirect URIs</b> add exactly <code>{{ back_to }}</code></li>
+      <li>Accept the terms, choose <b>Continue</b>, then <b>Download JSON</b>.</li>
+    </ol>
+  </details>
+  {% endif %}
+  {% endif %}
+</section>
+
+<section class="details" aria-labelledby="cv-title">
+  <h2 id="cv-title">Your CVs <small>attached to what you send</small></h2>
+  {% if trouble.cv %}<p class="notice problem" role="alert">{{ trouble.cv }}.</p>{% elif saved == "cv" %}<p class="notice" role="status"><strong>Saved.</strong></p>{% endif %}
+  {% if cvs %}
+  <ul class="files">
+    {% for role, file in cvs.items() %}
+    <li><span><b>{{ "Every other role" if role == any_role and cvs | length > 1 else "Every role" if role == any_role else role_names[role] }}</b> {{ file.name }}</span>
+      <form method="post" action="/cv/remove"><button class="link" name="role" value="{{ role }}" aria-label="Remove {{ file.name }}">Remove</button></form></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <form class="upload" method="post" action="/cv" enctype="multipart/form-data">
+    <div><label for="cv">A PDF, named as the employer should see it</label>
+      <input id="cv" type="file" name="file" accept=".pdf,application/pdf" required></div>
+    <div><label for="cv_role">Use it for</label>
+      <select id="cv_role" name="role">
+        <option value="{{ any_role }}">Every role</option>
+        {% for value, name in role_names.items() %}<option value="{{ value }}">{{ name }}</option>{% endfor %}
+      </select></div>
+    <button>Add CV</button>
+  </form>
+</section>
+
+<section class="details" aria-labelledby="gemini-title">
+  <h2 id="gemini-title">Writing with Gemini <small>optional, for letters written around each employer</small></h2>
+  {% if trouble.gemini %}<p class="notice problem" role="alert">{{ trouble.gemini }}.</p>
+  {% elif saved == "gemini" and has_gemini %}<p class="notice" role="status"><strong>Added.</strong> Open a draft and choose Write it for them.</p>
+  {% elif saved == "no_gemini" %}<p class="notice" role="status"><strong>Removed.</strong> Drafts are the plain version again.</p>{% endif %}
+  {% if has_gemini %}
+  <p class="now-set">Your key is saved. It is used only when you press <b>Write it for them</b>.</p>
+  <form method="post" action="/gemini/remove"><p class="actions"><button class="plain">Remove the key</button></p></form>
+  {% else %}
+  <p class="now-set">Gemini reads the advert, the employer's website and your facts for letters, then writes the email and the cover letter. You still approve every word.</p>
+  <p class="now-set"><b>Good to know:</b> on Google's free plan, what is sent may be used to improve its products. Your roles, skills and facts are sent. Your name, email address and phone number are not.</p>
+  <form method="post" action="/gemini">
+    <label for="gemini_key">Your key, made for free in <a href="{{ gemini_keys }}" target="_blank" rel="noopener noreferrer">Google AI Studio</a></label>
+    <input id="gemini_key" type="password" name="key" autocomplete="off" spellcheck="false" required>
+    <p class="actions"><button>Add the key</button></p>
+  </form>
+  {% endif %}
+</section>
+
 {% for box in boxes %}
 <section class="details" aria-labelledby="{{ box.name }}-title">
   <h2 id="{{ box.name }}-title">{{ box.title }} <small>{{ box.for }}</small></h2>
@@ -17,6 +95,47 @@
   </form>
 </section>
 {% endfor %}
+
+<section class="details" aria-labelledby="backup-title">
+  <h2 id="backup-title">Backup <small>and moving to another computer or a server</small></h2>
+  {% if trouble.backup %}<p class="notice problem" role="alert">Nothing was changed. {{ trouble.backup }}.</p>
+  {% elif saved == "backup" %}<p class="notice" role="status"><strong>Everything from your backup is here.</strong> Connect your Gmail again if this is a new place.</p>{% endif %}
+  <p class="now-set">A copy of your jobs and applications is kept every day, for a week. Download one to keep it somewhere else, or to move. It holds your profile and CVs, but not your key or Gmail connection.</p>
+  <p class="actions"><a class="button" href="/backup">Download a backup</a></p>
+  {% if can_bring_in %}
+  <details{% if trouble.backup %} open{% endif %}><summary>Bring in a backup</summary>
+    <form method="post" action="/backup" enctype="multipart/form-data">
+      <label for="backup">The backup file</label>
+      <input id="backup" type="file" name="file" accept=".zip,application/zip" required>
+      <label class="tick"><input type="checkbox" name="sure" value="yes"> Replace the jobs, applications and profile that are here now</label>
+      <p class="actions"><button class="plain">Bring it in</button></p>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<section class="details" aria-labelledby="sign-title">
+  <h2 id="sign-title">Signing in <small>worth it when rolematch is on a server</small></h2>
+  {% if trouble.sign_in %}<p class="notice problem" role="alert">{{ trouble.sign_in }}.</p>{% elif saved == "sign_in" %}<p class="notice" role="status"><strong>Saved.</strong></p>{% endif %}
+  {% if new_secret %}
+  <p class="now-set">On your phone, add this to an authenticator app such as Google Authenticator, then type the six digits it shows.</p>
+  <p class="now-set"><code>{{ new_secret }}</code></p>
+  <p class="now-set"><a href="{{ secret_link }}">On your phone now? Open it in the app</a></p>
+  <form method="post" action="/sign-in/on">
+    <input type="hidden" name="secret" value="{{ new_secret }}">
+    <label for="code">Six digits</label>
+    <input id="code" class="short" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required>
+    <p class="actions"><button>Turn it on</button></p>
+  </form>
+  {% elif second %}
+  <p class="now-set">Your key and a code from your phone are both needed.</p>
+  <form method="post" action="/sign-in/off"><p class="actions"><button class="plain">Ask for the key only</button></p></form>
+  {% else %}
+  <p class="now-set">Only your key is needed. You can also ask for a code from your phone, so that a stolen key opens nothing.</p>
+  <form method="post" action="/sign-in/start"><p class="actions"><button class="plain">Ask for a code too</button></p></form>
+  {% endif %}
+  <form method="post" action="/sign-in/everywhere"><p class="actions"><button class="plain">Sign out on every device</button></p></form>
+</section>
 {% endblock %}
 {% block you %}
 <aside class="you" aria-labelledby="names" tabindex="0">

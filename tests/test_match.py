@@ -74,6 +74,13 @@ def test_reads_a_whole_advert():
     ("Responsive web design and WCAG", ["Responsive design", "Web accessibility"]),
     ("Be responsive to customers of our SaaS product", []),
     ("Bootstrap a new team", []),
+    ("Services in Go (preferred)", ["Go"]),
+    ("Experience with Go", ["Go"]),
+    ("We go live in Go-based services", ["Go"]),
+    ("Take it with Go to market plans", []),
+    ("React, Node, Next", ["React", "Node.js", "Next.js"]),
+    ("Next steps for each Node in the cluster", []),
+    ("DevOps culture and HashiCorp Vault", ["DevOps", "Vault"]),
     ("Bootstrap, Sass", ["Bootstrap", "Sass"]),
     ("RESTful services with PostgreSQL", ["REST APIs", "PostgreSQL"]),
     ("MS SQL Server", ["SQL Server"]),
@@ -235,6 +242,9 @@ def test_rank_puts_the_best_first(profile):
     ("Communication, Leadership and Teamwork", []), ("BSc/HND in Accounting or a related field", []),
     ("Must reside in Lekki", []), ("Strong communication in English", []), ("Must have completed NYSC", []),
     ("SAP is a plus", []),
+    # From real adverts, where these were wrongly listed
+    ("Knowledge & Competencies", []), ("We are an Equal Opportunity Employer", []), ("Comfortable with NSFW content and GPU workloads", []),
+    ("Experience with AI-native products and Artificial Intelligence", []), ("Read the Global Candidate Privacy Notice", []),
 ])
 def test_names_that_are_not_recognised(line, unknown):
     assert list(read_advert("Engineer", "Requirements\n" + line).unknown) == unknown

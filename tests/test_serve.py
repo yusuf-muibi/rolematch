@@ -19,13 +19,15 @@ def test_everything_that_must_last_is_on_the_volume():
     added = serve.settings({"ROLEMATCH_API_KEY": KEY, "RAILWAY_ENVIRONMENT_NAME": "production",
                             "RAILWAY_VOLUME_MOUNT_PATH": "/keep"})
     assert added == {"DATABASE_URL": "sqlite:////keep/rolematch.db", "ROLEMATCH_PROFILE": "/keep/profile.toml",
-                     "ROLEMATCH_CV": "/keep/cv.toml"}
+                     "ROLEMATCH_CV": "/keep/cv.toml", "ROLEMATCH_ANSWERS": "/keep/answers.toml",
+                     "ROLEMATCH_GMAIL": "/keep/gmail.json", "ROLEMATCH_GEMINI": "/keep/gemini.json",
+                     "ROLEMATCH_CVS": "/keep/cvs", "ROLEMATCH_SIGN_IN": "/keep/sign_in.json"}
     assert serve.settings({"ROLEMATCH_API_KEY": KEY})["DATABASE_URL"] == "sqlite:////data/rolematch.db"
 
 
 def test_what_the_owner_set_is_kept():
     mine = {"ROLEMATCH_API_KEY": KEY, "DATABASE_URL": "postgresql://a", "ROLEMATCH_PROFILE": "/x/p.toml"}
-    assert set(serve.settings(mine)) == {"ROLEMATCH_CV"}
+    assert set(serve.settings(mine)) == {"ROLEMATCH_CV", "ROLEMATCH_ANSWERS", "ROLEMATCH_GMAIL", "ROLEMATCH_GEMINI", "ROLEMATCH_CVS", "ROLEMATCH_SIGN_IN"}
 
 
 @pytest.mark.parametrize("key", ["", "short"])

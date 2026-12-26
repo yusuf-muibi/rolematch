@@ -49,6 +49,9 @@ africa african ghana kenya europe european asia america american united states k
 monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september
 october november december
 it ict hr cv kpi api apis ui ux sla sdlc oop b2b b2c saas paas iaas ai bi us usa uk eu emea pm ceo cto cfo coo r&d id
+platform platforms required competencies competency staff analytics full stack native assisted artificial intelligence
+privacy notice policy equal opportunity employer employers global canada canadian philippine philippines australia india german germany
+gpu gpus nsfw & ai-assisted ai-native ai-powered ai-driven ai-first remote-first fast-paced end-to-end cross-functional
 nda hmo nysc ond hnd nce bsc b.sc msc m.sc beng b.eng btech b.tech mba phd ph.d waec neco ssce ssc pc mvp roi p&l qa
 faq stem gmt wat est utc cet nb ps ok ms mr mrs m.s b.s
 """.split())
