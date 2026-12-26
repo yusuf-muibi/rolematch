@@ -113,6 +113,8 @@ def here(request):
     """The page to come back to. After a form was refused, its address cannot be opened, so start again."""
     if request.method != "GET":
         return "/"
+    if request.url.path.startswith("/gmail/"):
+        return "/profile"  # those addresses work once
     return request.url.path + (f"?{request.url.query}" if request.url.query else "")
 
 

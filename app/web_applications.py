@@ -5,9 +5,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 
-from . import applications, present
+from . import applications, gmail, outbox, present
 from .answers import AnswersError, load_answers
 from .applications import ApplicationError, Conflict
+from .attachments import cv_for
 from .auth import require_session
 from .cv import CVError, load_cv
 from .db import Db, utcnow
@@ -67,7 +68,8 @@ def show(request, a, status=200, problem="", text=None, unsaved=None):
         except CVError:
             pass  # the reminder still shows, only without suggested words
     how = for_job(a.job)
-    return page(request, "application.html", status, a=a, job=a.job, how=how,
+    return page(request, "application.html", status, a=a, job=a.job, how=how, gmail=gmail.address(),
+                cv=cv_for(a.job.role), stuck=applications.is_stuck(a),
                 answers=my_answers() if a.status == "approved" and how.way != "email" else [], text=text or a, unsaved=unsaved, problem=problem,
                 due=due, reminder=reminder, today=today, steps=applications.next_steps(a),
                 waiting=a.status in applications.WAITING,
@@ -132,6 +134,12 @@ def save_status(request: Request, application_id: int, db: Db, version: Text = "
                 note: Text = "", on: Text = ""):
     return change(request, db, application_id, lambda a: applications.move(
         db, a, version_in(version), status, note=note, on=day_in(on)))
+
+
+@router.post("/applications/{application_id:int}/send")
+def send_it(request: Request, application_id: int, db: Db, version: Text = "", letter: Text = ""):
+    """The user pressed send on text they approved. This is the only place an application leaves from."""
+    return change(request, db, application_id, lambda a: outbox.send(db, a, version_in(version), with_letter=letter == "yes"))
 
 
 @router.post("/applications/{application_id:int}/follow-up")

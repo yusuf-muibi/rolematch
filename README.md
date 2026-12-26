@@ -1,6 +1,6 @@
 # rolematch
 
-Finds jobs that fit a CV, explains the match and prepares applications for approval. Nothing is sent without the user approving it.
+Finds jobs that fit a CV, explains the match and prepares applications for approval. Nothing is sent until the user approves it and presses send.
 
 **Status: in progress.** Collecting jobs, scoring them, the web dashboard, application drafts, approval, follow up tracking, starting it with one command, and running it on a server work.
 
@@ -61,6 +61,7 @@ The cookie needs HTTPS away from your own computer, which Railway provides. The 
 * Reads how each advert wants to be answered: which address, which subject line and what to attach, or which website.
 * Drafts an email and a cover letter for a job, using only facts you wrote down yourself, addressed the way the advert asks.
 * Keeps your answers to the questions that forms repeat, ready to paste.
+* Sends an approved application from your own Gmail when you press the button, with the CV for that kind of role attached.
 * Keeps each application you approve, records what happened to it, and says when to follow up.
 * Serves the same results through a private API.
 
@@ -117,11 +118,27 @@ You keep a short list of true facts in `private/cv.toml`, such as "Built a payme
 
 ## How an advert is answered
 
-rolematch looks for the part that says how to apply and picks out the address, who gets a copy, the subject line and what to attach. "Use the job title as subject" becomes the title of that job. An approved email opens in your own email program with one click, and you attach your CV.
+rolematch looks for the part that says how to apply and picks out the address, who gets a copy, the subject line and what to attach. "Use the job title as subject" becomes the title of that job. An approved email can go straight from your Gmail, or open in your own email program for you to send.
 
 It always shows the advert's own words beside what it understood. When it is unsure it gives no address, because a wrong one would send your CV to a stranger. It also warns when an advert mentions a payment, or uses a free email address instead of the company's own.
 
 For jobs that use a form, keep your usual answers under **Answers for forms** on the Profile page. They appear beside the approved application, each with a copy button. Links to forms are never opened by rolematch.
+
+## Connect your Gmail
+
+This is optional. Without it, you send approved applications yourself.
+
+1. With the Gmail account you apply with, open [Google's page for personal use](https://console.cloud.google.com/auth/overview/personal?apis=ws&clientType=web). It makes a sign in that works only for your own account, so Google has nothing to review.
+2. Keep **Web application**, and under **Authorized redirect URIs** add `http://localhost:8000/gmail/connected`, or `https://your-address/gmail/connected` for a server. The Profile page shows the exact one.
+3. Accept the terms, choose **Continue**, then **Download JSON**.
+4. In rolematch, open **Profile**, add that file, choose **Connect Gmail** and tick both boxes at Google.
+5. Add your CV as a PDF under **Your CVs**. You can add a different one for each kind of role.
+
+An approved application then has a **Send from my Gmail** button that shows who it goes to and what is attached.
+
+* rolematch never sees your password. It keeps a token in `private/gmail.json`, readable only by you. **Disconnect** ends it, and so does your Google Account.
+* Before it asks Gmail to send, it saves that it is sending. A double click or a second tab cannot send the same application twice.
+* If the connection breaks at the wrong moment, it says it is not certain and asks you to look in Sent. It never tries again by itself.
 
 ## How an application is tracked
 
@@ -129,7 +146,7 @@ For jobs that use a form, keep your usual answers under **Answers for forms** on
 
 1. **Draft.** Edit the words until they are right.
 2. **Approved.** The words are locked. To change them, make it a draft again and approve it again.
-3. **Applied.** You send it yourself, then say which day. It cannot be marked as sent without your approval first.
+3. **Applied.** It went from your Gmail, or you sent it yourself and say which day. It cannot be marked as sent without your approval first.
 4. **Interview, offer, turned down or withdrawn.** You record each step, with a note if you want one. A wrong click can be taken back, and the history keeps every step.
 
 Seven days after you apply, the dashboard says a follow up is due and suggests a short message for you to send. Saying you followed up sets the next reminder a week later. You can choose another day or turn the reminder off.
@@ -209,7 +226,7 @@ Tests use invented adverts and never contact the sites. They run on SQLite by de
 
 ## Privacy
 
-CVs, contact details and API keys stay out of this repository. Your profile lives in `private/`, which git ignores, or on the volume of your own server. It holds only roles, years, skills and degree, and a file with anything else in it is refused. The facts for drafts, with your name and contact details, live beside it in `private/cv.toml`. Scores are worked out when asked for and never stored.
+CVs, contact details and API keys stay out of this repository. Your profile lives in `private/`, which git ignores, or on the volume of your own server. It holds only roles, years, skills and degree, and a file with anything else in it is refused. The facts for drafts, with your name and contact details, live beside it in `private/cv.toml`, with your CVs in `private/cvs` and the Gmail token in `private/gmail.json`. Scores are worked out when asked for and never stored.
 
 Applications you save are stored in your own database, with the name and contact details written in them. Choose a database only you can open.
 

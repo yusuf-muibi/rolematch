@@ -1,15 +1,15 @@
 """The page where the user writes who they are, so nobody has to find a file. On a server there is no other way in."""
-import os
-import secrets
-from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import RedirectResponse
 
+from . import gmail
 from .answers import AnswersError, answers_path, load_answers, read_answers
 from .auth import require_session
 from .cv import CVError, cv_path, load_cv, read_cv
+from .files import save
+from .attachments import ANY, LARGEST, FileError, cvs, keep_cv, remove_cv
 from .profile import ROOT, ProfileError, load_profile, profile_path, read_profile
 from .roles import ROLES
 from .skills import SKILLS
@@ -45,24 +45,13 @@ def problem_with(part):
         return str(error).removesuffix(" on the Profile page")
 
 
-def save(path, text):
-    """The new file takes the place of the old one in one step, so a crash cannot leave half of it."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    new = path.with_name(f"{path.name}.{secrets.token_hex(4)}")
-    try:
-        with open(new, "x", encoding="utf-8", newline="\n", opener=lambda p, flags: os.open(p, flags, 0o600)) as file:
-            file.write(text)
-        os.replace(new, path)
-    finally:
-        Path(new).unlink(missing_ok=True)
-
-
-def show(request, status=200, saved="", typed=None, refused=None):
+def show(request, status=200, saved="", typed=None, refused=None, trouble=None):
     boxes = [{"name": name, "title": part["title"], "for": part["for"],
               "text": (typed or {}).get(name) or current(part),
               "problem": (refused or {}).get(name) or problem_with(part), "refused": name in (refused or {}),
               "saved": name == saved} for name, part in PARTS.items()]
-    return page(request, "profile.html", status, boxes=boxes, roles=list(ROLES), skills=sorted(SKILLS, key=str.lower))
+    return page(request, "profile.html", status, boxes=boxes, trouble=trouble or {}, saved=saved, gmail=gmail.address(),
+                has_client=bool(gmail.settings().get("client_id")), back_to=gmail.redirect_for(request.url), cvs=cvs(), any_role=ANY, roles=list(ROLES), skills=sorted(SKILLS, key=str.lower))
 
 
 @router.get("/profile")
@@ -82,3 +71,57 @@ def save_part(request: Request, name: str, text: Annotated[str, Form(max_length=
         return show(request, 422, typed={name: text}, refused={name: str(error).removesuffix(" on the Profile page")})
     save(part["path"](), text)
     return RedirectResponse(f"/profile?saved={name}", 303)
+
+
+def back(saved):
+    return RedirectResponse(f"/profile?saved={saved}", 303)
+
+
+@router.post("/gmail/client")
+def add_client(request: Request, file: Annotated[UploadFile | None, File()] = None):
+    try:
+        client = gmail.read_client(file.file.read(100_000) if file else b"", gmail.redirect_for(request.url))
+    except gmail.GmailError as error:
+        return show(request, 422, trouble={"gmail": str(error)})
+    if client["client_id"] != gmail.settings().get("client_id"):
+        gmail.disconnect()  # a token belongs to the client it was made with
+    gmail.keep(**client)
+    return back("client")
+
+
+@router.get("/gmail/connect")
+def connect(request: Request):
+    try:
+        return RedirectResponse(gmail.start(gmail.redirect_for(request.url)), 303)
+    except gmail.GmailError as error:
+        return show(request, 422, trouble={"gmail": str(error)})
+
+
+@router.get("/gmail/connected")
+def connected(request: Request, state: str = "", code: str = "", error: str = ""):
+    try:
+        gmail.finish(state, code, error)
+    except gmail.GmailError as problem:
+        return show(request, 422, trouble={"gmail": str(problem)})
+    return back("gmail")
+
+
+@router.post("/gmail/disconnect")
+def disconnect():
+    gmail.disconnect()
+    return back("disconnected")
+
+
+@router.post("/cv")
+def add_cv(request: Request, role: Annotated[str, Form()] = "", file: Annotated[UploadFile | None, File()] = None):
+    try:
+        keep_cv(role, file.filename if file else "", file.file.read(LARGEST + 1) if file else b"")
+    except FileError as error:
+        return show(request, 422, trouble={"cv": str(error)})
+    return back("cv")
+
+
+@router.post("/cv/remove")
+def drop_cv(role: Annotated[str, Form()] = ""):
+    remove_cv(role)
+    return back("cv")

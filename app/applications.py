@@ -1,5 +1,5 @@
-"""Applications the user is preparing or has sent. rolematch never sends one: it keeps the text the user
-approved, records what the user says happened, and says when to follow up."""
+"""Applications the user is preparing or has sent. One is sent only when it was approved and the user presses send.
+This keeps the text the user approved, records what happened, and says when to follow up."""
 import os
 import re
 from contextlib import contextmanager
@@ -17,6 +17,7 @@ from .models import Application, ApplicationEvent
 
 FOLLOW_UP_AFTER = timedelta(days=7)
 FURTHEST = timedelta(days=366)
+GIVE_UP = timedelta(minutes=3)  # a send that takes longer than this has failed somewhere
 LONGEST = {"send_to": 600, "copy_to": 600, "subject": 600, "email": 10_000, "cover_letter": 20_000, "note": 500}
 MOST_ADDRESSES = 5
 WAITING = ("applied", "interview")  # someone else has to answer, so a follow up makes sense
@@ -89,6 +90,36 @@ def _addresses(name, value):
 def _texts(subject, email, cover_letter, send_to="", copy_to=""):
     return {"send_to": _addresses("send_to", send_to), "copy_to": _addresses("copy_to", copy_to), "subject": _clean("subject", subject, required=True), "email": _clean("email", email, required=True),
             "cover_letter": _clean("cover_letter", cover_letter)}
+
+
+def is_stuck(application):
+    """A send that began but never finished, long enough ago that it is not still busy."""
+    return bool(application.sending_since and application.sending_since < utcnow() - GIVE_UP)
+
+
+def begin_sending(db, application, version):
+    """Say "being sent" and save that first. A second click, or another tab, then finds it taken and stops."""
+    with _saving(db, application, version):
+        if application.status != "approved":
+            raise ApplicationError("Only an approved application can be sent.")
+        if application.sending_since and not is_stuck(application):
+            raise ApplicationError("This is already being sent. Wait a few minutes before you try again.")
+        if not application.send_to:
+            raise ApplicationError("There is no address to send it to.")
+        application.sending_since = application.updated_at = utcnow()
+
+
+def not_sent(db, application, version):
+    """It certainly did not go, so it can be tried again."""
+    with _saving(db, application, version):
+        application.sending_since, application.updated_at = None, utcnow()
+
+
+def sent(db, application, version, thread, reference):
+    with _saving(db, application, version):
+        application.sending_since = None
+        application.gmail_thread, application.gmail_reference = thread, reference
+        _move(application, "applied", utcnow(), "From your Gmail", today())
 
 
 def _record(application, kind, now, note=""):
@@ -173,6 +204,7 @@ def move(db, application, version, status, *, note="", on=None):
             raise ApplicationError("That step does not follow from where this application is now.")
         on = on or today()
         now = utcnow()
+        application.sending_since = None  # the user knows better whether it went
         if status == "applied" and application.applied_on is None:
             if on > today():
                 raise ApplicationError("The day you sent it cannot be in the future.")

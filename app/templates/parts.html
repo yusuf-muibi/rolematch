@@ -36,7 +36,7 @@
   </dl>
   {% for check in how.checks %}<p class="flag">{{ check }}.</p>{% endfor %}
   {% if how.said %}<details><summary>What the advert says</summary><p class="prose">{{ how.said }}</p></details>
-  {% else %}<p class="aim">The advert does not say clearly. Open it to see.</p>{% endif %}
+  {% elif not how.way %}<p class="aim">The advert does not say clearly. Open it to see.</p>{% endif %}
 {% endmacro %}
 
 {% macro where(job) %}<span class="reach {{ job.reach }}">{{ reach_names[job.reach] }}</span>{% endmacro %}

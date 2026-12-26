@@ -18,7 +18,9 @@ def main():
         ways = Counter(for_job(job).way or "not clear" for job in session.scalars(select(Job)))
         print("\nHow they take applications: " + ", ".join(f"{n} {way}" for way, n in ways.most_common()) + "\n")
         for job in session.scalars(select(Job).order_by(Job.role, Job.reach, Job.title)):
-            print(f"{job.role:17} {job.reach:11} {job.title[:70]:70} {job.reach_reason[:80]}")
+            how = for_job(job)
+            where = how.to[0].split("@")[1] if how.to else how.site  # not the whole address, which belongs to someone
+            print(f"{job.role:17} {job.reach:11} {how.way or 'not clear':9} {where[:28]:28} {job.title[:60]:60} {job.reach_reason[:70]}")
 
 
 if __name__ == "__main__":

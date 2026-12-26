@@ -2,7 +2,7 @@
 
 Plain rules, no AI. A wrong address would send a CV to a stranger, so when unsure it says so and shows the advert's words."""
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 HEADING = re.compile(r"^\W*(?:method|mode) of application\b\W*|^\W*how to apply\b\W*|^\W*application (?:method|process|instructions?|procedure)\b\W*"
                      r"|^\W*to apply\W*$", re.I)
@@ -10,8 +10,11 @@ LONGEST = 1500
 
 ADDRESS = re.compile(r"(?<![\w.+-])[\w+-]+(?:\.[\w+-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}(?![\w-])", re.I)
 SEND = re.compile(r"\b(?:send|forward|e-?mail(?:ed)?|mail|submit|apply|application|cvs?|resumes?|résumés?)\b", re.I)
-# An address for help or complaints is not where applications go.
-NOT_FOR_THIS = re.compile(r"\b(?:accommodat\w+|disabilit\w+|privacy|data protection|fraud\w*|scams?|complaints?|unsubscribe|enquir\w+|inquir\w+)\b", re.I)
+# An address for help or complaints is not where applications go, even when the sentence mentions applying.
+NEVER = re.compile(r"\b(?:accommodat\w+|adjustments?|disabilit\w+|accessib\w+|privacy|personal data|data protection|gdpr|fraud\w*|scams?|phishing"
+                   r"|impersonat\w+|suspicious|complaints?|unsubscribe|agenc(?:y|ies)|recruiters?)\b", re.I)
+QUESTIONS = re.compile(r"\b(?:enquir\w+|inquir\w+|questions?|queries)\b", re.I)
+HELP_DESK = re.compile(r"^(?:accommodat\w*|accessib\w*|adjustments?|privacy|dpo|gdpr|legal|support|help|security|abuse|fraud\w*|press|media|no-?reply)[\w.+-]*@", re.I)
 COPY = re.compile(r"\b(?:cc|copy(?:ing)?|copied)\b[^@.\n]{0,40}$", re.I)
 
 QUOTES = "\"“”‘’'"
@@ -68,10 +71,16 @@ def section_in(description):
 def _addresses(text):
     to, copy = [], []
     for line in text.split("\n"):
-        if NOT_FOR_THIS.search(line) and not re.search(r"\b(?:cvs?|resumes?|application)\b", line, re.I):
-            continue
+        # One sentence at a time, because "Send your CV to a@. For help, write to b@" gives two very different addresses.
         for match in ADDRESS.finditer(line):
+            before = max(line.rfind(end, 0, match.start()) for end in (". ", "! ", "; "))  # a question belongs to its answer
+            after = re.search(r"[.!?;](?:\s|$)", line[match.end():])
+            sentence = line[max(before, 0):match.end() + (after.start() if after else len(line))]
             address = match[0].lower()
+            if NEVER.search(sentence) or HELP_DESK.match(address):
+                continue
+            if QUESTIONS.search(sentence) and not re.search(r"\b(?:cvs?|resumes?|résumés?)\b", sentence, re.I):
+                continue
             if address not in to + copy:
                 (copy if to and COPY.search(line[:match.start()]) else to).append(address)
     return tuple(to[:3]), tuple(copy[:3])
@@ -133,4 +142,9 @@ def how_to_apply(title, description="", section=None, name=""):
 
 
 def for_job(job, name=""):
-    return how_to_apply(job.title, job.description, job.apply_text, name)
+    how = how_to_apply(job.title, job.description, job.apply_text, name)
+    if not how.way and job.apply_text is None and job.listings:
+        from .sources import SOURCES  # here, because the sites use this module too
+        # These sites send you on to the employer from their own page, so the link is the answer.
+        return replace(how, way="site", site=SOURCES[job.listings[0].source].credit)
+    return how

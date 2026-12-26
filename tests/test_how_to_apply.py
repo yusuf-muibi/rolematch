@@ -50,9 +50,23 @@ def test_on_a_site(words, site):
 
 
 @pytest.mark.parametrize("words", ["", "We thank all applicants.", "To request an accommodation, contact help@example.com",
+                                   "If you need an accommodation during the application process, email your request to hiring@example.com",
+                                   "To apply safely, report fraud and fake adverts to jobs@example.com", "Applicants can read our privacy notice or mail dpo@example.com",
+                                   "Questions about your application? Email people@example.com", "Agencies: do not send CVs to talent@example.com",
                                    "Send your CV to [email protected] using the role as subject"])
 def test_unsure_means_no_address(words):
     assert (read(words).way, read(words).to) == ("", ())
+
+
+def test_only_the_right_one_of_two_addresses():
+    how = read("Send your CV to jobs@example.com. If you have a disability and need help to apply, write to care@example.com. For enquiries, mail info@example.com")
+    assert how.to == ("jobs@example.com",) and how.copy == ()
+
+
+def test_sites_that_send_you_on_from_their_own_page(web, add, engine):  # noqa: F811
+    add(raw(description="Python"))
+    page = web.get(f"/jobs/{number_of(engine)}").text
+    assert "<dt>On</dt>" in page and "Jobicy" in page and "does not say clearly" not in page
 
 
 def test_warnings():
