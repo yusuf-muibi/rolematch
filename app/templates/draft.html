@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "parts.html" import text_fields %}
+{% from "parts.html" import how_facts, text_fields %}
 {% set place = "matches" %}
 {% block title %}Draft for {{ job.title }}, rolematch{% endblock %}
 {% block main %}
@@ -22,6 +22,8 @@
   {# The Enter key presses the first button, so approving must never be first. #}
   <p class="actions"><button class="plain" form="draft" name="approve" value="">Save as draft</button>
     <button form="draft" name="approve" value="yes">Save and approve</button></p>
+  <h3>How to apply</h3>
+  {{ how_facts(how) }}
   <h3>Nothing is sent</h3>
   <p>Every claim comes from your own files. Edit the text, then save it as a draft or approve it. rolematch never sends anything: once approved, you send it yourself.</p>
   {% else %}

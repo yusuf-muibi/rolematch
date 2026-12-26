@@ -17,6 +17,10 @@ def words(items):
     return ", ".join(items[:-1]) + " and " + items[-1] if len(items) > 1 else "".join(items)
 
 
+def count(number, one, many=""):
+    return f"{number} {one if number == 1 else many or one + 's'}"
+
+
 def marks(match):
     """The five parts as boxes on a line 100 long: as wide as they count, filled as far as they were earned."""
     boxes, x = [], 0

@@ -31,6 +31,7 @@ class RawJob:
     expires_at: datetime | None = None
     years: tuple[int | None, int | None] = (None, None)
     salary: str = ""
+    apply_text: str | None = None  # None when the site has no such part to look at
 
 
 @dataclass
@@ -48,6 +49,7 @@ class Source:
     homepage: str
     min_interval: timedelta
     fetch: Callable  # (client, known) -> Batch, where known(ids) returns the ids already stored
+    tells_how: bool = False  # its adverts have a part that says how to apply
 
 
 def get(client, url, **params):

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app import collect, draft as drafting
 from app.cv import CV, CVError, load_cv
 from app.db import Base
-from app.draft import listing, write_draft
+from app.draft import _in_a_sentence, listing, write_draft
 from app.models import Job
 from app.profile import load_profile
 from tests.test_collect import raw, source
@@ -56,6 +56,11 @@ def test_learning_is_called_learning_and_implied_skills_use_their_real_name(cv, 
     assert "I am currently learning Power BI." in text
     assert "worked with PostgreSQL and Python." in text
     assert "I have more than a year of experience in data analysis" in text
+
+
+def test_ordinary_words_are_small_in_a_sentence_and_names_are_not():
+    said = [_in_a_sentence(s) for s in ("Data visualisation", "Large language models", "Statistics", "Power BI", "Hugging Face", "REST APIs", "Excel", "dbt")]
+    assert said == ["data visualisation", "large language models", "statistics", "Power BI", "Hugging Face", "REST APIs", "Excel", "dbt"]
 
 
 def test_a_role_outside_the_profile_claims_no_years(cv, profile):

@@ -10,6 +10,8 @@
       <input id="key" name="key" type="password" autocomplete="current-password" maxlength="500" required autofocus
              {% if problem %}aria-invalid="true" aria-describedby="problem"{% endif %}>
       {% if problem %}<p class="problem" id="problem" role="alert">{{ problem }}</p>{% endif %}
+      {% if code_needed %}<label for="code">Code from your authenticator app</label>
+      <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required>{% endif %}
       <button>Sign in</button>
     </form>
     {% if on_this_computer %}<p class="how">The key is shown in the window where you started rolematch, and kept in the .env file.</p>{% endif %}

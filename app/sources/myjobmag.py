@@ -11,9 +11,10 @@ from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
+from ..how_to_apply import HEADING
 from ..reach import nigerian_board_reach
 from ..roles import role_for, years_from
-from ..text import one_line, plain
+from ..text import BLOCKS, one_line, plain
 from .base import Batch, RawJob, Source, SourceError, get, on_site, required
 
 HOME = "https://www.myjobmag.com"
@@ -56,6 +57,26 @@ def _day(value):
     return datetime.fromisoformat(match.group()).replace(tzinfo=LAGOS) if match else None
 
 
+def how_to_apply_part(soup):
+    """The words between the heading "Method of Application" and the next heading or form. Its links are never followed."""
+    heading = next((tag for tag in soup.find_all(["h1", "h2", "h3", "h4", "h5", "strong", "b", "p", "div"])
+                    if HEADING.fullmatch(one_line(tag.get_text(" "), 60))), None)
+    if heading is None:
+        return ""
+    inside, words = set(map(id, heading.descendants)), []
+    for part in heading.next_elements:
+        if id(part) in inside:
+            continue
+        name = getattr(part, "name", None)
+        if name in ("h1", "h2", "h3", "h4", "form", "footer") or sum(map(len, words)) > 2000:
+            break
+        if name in BLOCKS:
+            words.append("\n")
+        elif name is None and part.parent.name not in ("script", "style"):
+            words.append(str(part))
+    return plain("".join(words).replace("\n", "<br>"))[:1500]
+
+
 def parse_advert(body, slug):
     soup = BeautifulSoup(body, "html.parser")
     posting = _posting(soup)
@@ -83,7 +104,7 @@ def parse_advert(body, slug):
         # A closing date of the 19th includes the 19th.
         expires_at=closes + timedelta(days=1) if closes else None,
         years=years_from(details.get("Experience")),
-        salary=one_line(details.get("Salary Range"), 200),
+        salary=one_line(details.get("Salary Range"), 200), apply_text=how_to_apply_part(soup),
     )
 
 
@@ -116,4 +137,4 @@ def fetch(client, known, sleep=time.sleep):
     return batch
 
 
-SOURCE = Source("myjobmag", "MyJobMag", HOME, timedelta(hours=6), fetch)
+SOURCE = Source("myjobmag", "MyJobMag", HOME, timedelta(hours=6), fetch, tells_how=True)
