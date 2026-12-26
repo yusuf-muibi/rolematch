@@ -62,6 +62,8 @@ The cookie needs HTTPS away from your own computer, which Railway provides. The 
 * Drafts an email and a cover letter for a job, using only facts you wrote down yourself, addressed the way the advert asks.
 * Keeps your answers to the questions that forms repeat, ready to paste.
 * Sends an approved application from your own Gmail when you press the button, with the CV for that kind of role attached.
+* Finds the answers in your Gmail, says what each one looks like and asks you to confirm before anything changes.
+* Sends a follow up in the same conversation when you press the button, and can email you a short summary each morning.
 * Keeps each application you approve, records what happened to it, and says when to follow up.
 * Serves the same results through a private API.
 
@@ -140,6 +142,19 @@ An approved application then has a **Send from my Gmail** button that shows who 
 * Before it asks Gmail to send, it saves that it is sending. A double click or a second tab cannot send the same application twice.
 * If the connection breaks at the wrong moment, it says it is not certain and asks you to look in Sent. It never tries again by itself.
 
+## How answers are found
+
+While rolematch runs, it looks in your connected Gmail every 15 minutes for mail about jobs you applied to: in the same conversation, from the company's own address, or from a hiring system that names the company. Job alerts and newsletters are left out.
+
+* A receipt such as "we have received your application" is written into the history by itself.
+* Anything else waits for you. It says "This looks like an interview", shows the first words, and you choose what it is. A wrong guess about a no or an interview could cost you, so rolematch never decides.
+* An email that could not be delivered is shown too, so a wrong address does not go unnoticed.
+* An answer that mentions a payment is marked.
+
+Only the sender, the subject and the first 700 characters are kept, in your own database. Other mail is not stored.
+
+**The morning email** is off until you turn it on under **Your Gmail** on the Profile page. It goes from your own address to yourself, once a day after seven, and only when there is something to say: answers, follow ups, jobs about to close, and new matches of 70 or more.
+
 ## How an application is tracked
 
 ![Applications grouped by what they need next, with invented jobs](docs/applications.png)
@@ -149,7 +164,7 @@ An approved application then has a **Send from my Gmail** button that shows who 
 3. **Applied.** It went from your Gmail, or you sent it yourself and say which day. It cannot be marked as sent without your approval first.
 4. **Interview, offer, turned down or withdrawn.** You record each step, with a note if you want one. A wrong click can be taken back, and the history keeps every step.
 
-Seven days after you apply, the dashboard says a follow up is due and suggests a short message for you to send. Saying you followed up sets the next reminder a week later. You can choose another day or turn the reminder off.
+Seven days after you apply, the dashboard says a follow up is due and suggests a short message. With Gmail connected, you can edit it and send it from there, in the same conversation. Saying you followed up sets the next reminder a week later. You can choose another day or turn the reminder off.
 
 If the same application is open in two tabs, the older one cannot overwrite the newer one, and the words you typed are shown so you can keep them. Approving happens only in the browser. The API can read applications but has no way to approve one.
 
@@ -220,7 +235,8 @@ Tests use invented adverts and never contact the sites. They run on SQLite by de
 * The job sites are read only while rolematch runs. A site that refuses or breaks is left alone for its full gap. When your computer had no internet, it tries again after 10 minutes.
 * Running by itself on your own computer is made for Windows.
 * `start.py` opens the dashboard on this computer only. To open it on your phone, put it on a server.
-* Follow ups show in the dashboard only. No email or phone reminder is sent.
+* What an answer looks like is judged by English phrases, so an unusual one is only called an answer.
+* Mail about an application that names neither the company nor its address is not found.
 * Each job has at most one application.
 * The dashboard is for one person. It has one key and no accounts.
 

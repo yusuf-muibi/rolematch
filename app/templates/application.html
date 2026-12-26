@@ -26,10 +26,41 @@
 </section>
 {% endif %}
 
-{% if due %}
+{% for r in new %}
+<section class="notice due" aria-labelledby="reply_{{ r.id }}">
+  <h2 id="reply_{{ r.id }}">{{ reply_names[r.kind] }}</h2>
+  <p class="from"><b>{{ r.sender }}</b> on {{ r.received_at | local_day }}<br>{{ r.subject }}</p>
+  <p class="prose">{{ r.excerpt }}{% if r.excerpt | length >= 700 %} ...{% endif %}</p>
+  {% if asks_for_money(r) %}<p class="warn"><strong>This mentions a payment.</strong> Real employers do not charge applicants.</p>{% endif %}
+  {% if r.kind == "bounced" %}<p>The address may be wrong, so check it in the advert.</p>{% endif %}
+  <form method="post" action="/replies/{{ r.id }}">
+    <input type="hidden" name="version" value="{{ a.version }}">
+    {% set likely = suggests.get(r.kind) %}
+    <p class="actions">
+      {% if likely in steps %}<button name="action" value="{{ likely }}">{{ reply_steps[likely] }}</button>{% endif %}
+      {% for status, words in (("interview", "It is an interview"), ("offer", "It is an offer"), ("rejected", "They said no")) if status in steps and status != likely and r.kind != "bounced" %}
+      <button class="plain" name="action" value="{{ status }}">{{ words }}</button>{% endfor %}
+      <button class="plain" name="action" value="noted">Just note it</button>
+      <button class="plain" name="action" value="unrelated">Not about this job</button>
+      <a class="button plain" href="https://mail.google.com/mail/?authuser={{ gmail | urlencode }}#all/{{ r.gmail_id }}" target="_blank" rel="noopener noreferrer">Open in Gmail</a>
+    </p>
+  </form>
+</section>
+{% endfor %}
+
+{% if due and not new %}
 <section class="notice due" aria-labelledby="due">
   <h2 id="due">Time to follow up</h2>
   {% if reminder %}
+  {% if gmail and a.send_to %}
+  <form class="draft" method="post" action="/applications/{{ a.id }}/follow-up">
+    <input type="hidden" name="version" value="{{ a.version }}">
+    <div class="field"><label for="follow_text">To {{ a.send_to }}{% if a.gmail_thread %}, in the same conversation{% endif %}</label>
+    <textarea id="follow_text" name="text" rows="9">
+{{ reminder[1] }}</textarea></div>
+    <p class="actions"><button name="action" value="send"{% if a.sending_since and not stuck %} disabled{% endif %}>Send from my Gmail</button></p>
+  </form>
+  {% else %}
   <p>If you have heard nothing, you could send this yourself:</p>
   <div class="draft">
     <div class="field"><label for="reminder_subject">Subject</label>
@@ -38,6 +69,7 @@
     <textarea id="reminder" rows="9" readonly data-copy="Copy email">
 {{ reminder[1] }}</textarea></div>
   </div>
+  {% endif %}
   {% endif %}
 </section>
 {% endif %}
@@ -136,6 +168,10 @@
   <p class="actions"><a class="button plain" href="/jobs/{{ job.id }}">See the job</a></p>
   {% if a.status in ("draft", "approved") %}<h3>How to apply</h3>
   {{ how_facts(how) }}{% endif %}
+  {% if known %}<h3 id="letters">Their emails</h3>
+  <ol class="history" aria-labelledby="letters">
+    {% for r in known | reverse %}<li><time>{{ r.received_at | local_day }}</time> <b>{{ r.sender }}</b> <span>{{ r.subject }}</span></li>{% endfor %}
+  </ol>{% endif %}
   <h3 id="history">History</h3>
   <ol class="history" aria-labelledby="history">
     {% for e in a.events | reverse %}

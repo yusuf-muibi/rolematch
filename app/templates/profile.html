@@ -11,6 +11,11 @@
   {% elif saved == "disconnected" %}<p class="notice" role="status"><strong>Disconnected.</strong> rolematch can no longer use it.</p>{% endif %}
   {% if gmail %}
   <p class="now-set">Connected as <b>{{ gmail }}</b></p>
+  {% if saved == "morning" %}<p class="notice" role="status"><strong>Saved.</strong></p>{% endif %}
+  <form method="post" action="/gmail/morning">
+    <label class="tick"><input type="checkbox" name="on" value="yes"{% if morning %} checked{% endif %}> Email me each morning with strong new matches, answers and follow ups</label>
+    <p class="actions"><button>Save</button></p>
+  </form>
   <form method="post" action="/gmail/disconnect"><p class="actions"><button class="plain">Disconnect</button></p></form>
   {% elif has_client %}
   <p class="now-set">Google asks you to allow two things: sending, and reading. Tick both.</p>

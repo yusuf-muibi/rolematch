@@ -44,9 +44,13 @@ class Conflict(ApplicationError):
     """Someone, usually another browser tab, got there first."""
 
 
+def timezone_name():
+    return os.environ.get("ROLEMATCH_TIMEZONE") or "Africa/Lagos"
+
+
 def local(moment):
     """The date where the user lives, which is not always the date in UTC."""
-    return moment.astimezone(ZoneInfo(os.environ.get("ROLEMATCH_TIMEZONE") or "Africa/Lagos")).date()
+    return moment.astimezone(ZoneInfo(timezone_name())).date()
 
 
 def today():
@@ -87,6 +91,10 @@ def _addresses(name, value):
     return ", ".join(dict.fromkeys(a.lower() for a in found))
 
 
+def clean_text(text):
+    return _clean("email", text, required=True)
+
+
 def _texts(subject, email, cover_letter, send_to="", copy_to=""):
     return {"send_to": _addresses("send_to", send_to), "copy_to": _addresses("copy_to", copy_to), "subject": _clean("subject", subject, required=True), "email": _clean("email", email, required=True),
             "cover_letter": _clean("cover_letter", cover_letter)}
@@ -97,11 +105,12 @@ def is_stuck(application):
     return bool(application.sending_since and application.sending_since < utcnow() - GIVE_UP)
 
 
-def begin_sending(db, application, version):
+def begin_sending(db, application, version, statuses=("approved",)):
     """Say "being sent" and save that first. A second click, or another tab, then finds it taken and stops."""
     with _saving(db, application, version):
-        if application.status != "approved":
-            raise ApplicationError("Only an approved application can be sent.")
+        if application.status not in statuses:
+            raise ApplicationError("Only an approved application can be sent." if "approved" in statuses else
+                                   "There is nobody to follow up with yet.")
         if application.sending_since and not is_stuck(application):
             raise ApplicationError("This is already being sent. Wait a few minutes before you try again.")
         if not application.send_to:
@@ -223,11 +232,33 @@ def plan_follow_up(db, application, version, on: date | None):
         application.follow_up_on, application.updated_at = on, utcnow()
 
 
+def settle(db, reply, version, action):
+    """The user says what an answer means. `action` is a status to move to, or noted, or unrelated."""
+    application = reply.application
+    if reply.state != "new":
+        raise Conflict("That answer was already dealt with.")
+    if action in ("noted", "unrelated"):
+        with _saving(db, application, version):
+            reply.state, application.updated_at = "done", utcnow()
+            if action == "unrelated":
+                reply.kind = "unrelated"
+            else:
+                _record(application, "answered", utcnow(), _clean("note", reply.subject[:400]))
+        return
+    reply.state = "done"  # saved together with the step, or not at all
+    try:
+        move(db, application, version, action, note=f"From their email: {reply.subject}"[:400])
+    except ApplicationError:
+        db.refresh(reply)
+        raise
+
+
 def followed_up(db, application, version, note=""):
     """The user wrote to them, so wait another week."""
     with _saving(db, application, version):
         if application.status not in WAITING:
             raise ApplicationError("There is nobody to follow up with yet.")
+        application.sending_since = None
         application.follow_up_on = today() + FOLLOW_UP_AFTER
         _record(application, "followed_up", utcnow(), _clean("note", note))
 

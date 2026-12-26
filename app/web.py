@@ -9,7 +9,7 @@ from urllib.parse import quote, urlencode
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from . import applications, present
 from .auth import (COOKIE, SESSION_SECONDS, THIS_COMPUTER, api_key, cookie_settings, new_session, require_session, same,
@@ -19,7 +19,7 @@ from .db import Db, utcnow
 from .draft import write_draft
 from .how_to_apply import for_job
 from .match import DEGREE, EXPERIENCE, REACH, ROLE, SKILLS, rank, score
-from .models import Application, Job, SourceState
+from .models import Application, Job, Reply, SourceState
 from .profile import ProfileError, in_words, load_profile
 from .queries import open_jobs
 from .sources import SOURCES
@@ -212,6 +212,7 @@ def dashboard(request: Request, db: Db, role: str = "", reach: str = "", q: str 
         groups = [{"slug": "plain", "name": "", "jobs": shown}] if shown else []
     return page(request, "jobs.html", groups=groups, statuses=statuses, total=len(found),
                 due=db.scalars(applications.listed(due_on=today)).all(),
+                answers=db.scalar(select(func.count()).select_from(Reply).where(Reply.state == "new")),
                 closing=lambda job: present.closing(job.expires_at, today),
                 chosen=chosen, filtered=bool(kept), problem=problem, visits=visits, current=current, pages=pages,
                 others=others, others_link="/?" + urlencode({**kept, "role": ANY_ROLE}), any_role=ANY_ROLE,

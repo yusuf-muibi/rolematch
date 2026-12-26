@@ -51,7 +51,7 @@ def show(request, status=200, saved="", typed=None, refused=None, trouble=None):
               "problem": (refused or {}).get(name) or problem_with(part), "refused": name in (refused or {}),
               "saved": name == saved} for name, part in PARTS.items()]
     return page(request, "profile.html", status, boxes=boxes, trouble=trouble or {}, saved=saved, gmail=gmail.address(),
-                has_client=bool(gmail.settings().get("client_id")), back_to=gmail.redirect_for(request.url), cvs=cvs(), any_role=ANY, roles=list(ROLES), skills=sorted(SKILLS, key=str.lower))
+                morning=bool(gmail.settings().get("morning")), has_client=bool(gmail.settings().get("client_id")), back_to=gmail.redirect_for(request.url), cvs=cvs(), any_role=ANY, roles=list(ROLES), skills=sorted(SKILLS, key=str.lower))
 
 
 @router.get("/profile")
@@ -104,6 +104,12 @@ def connected(request: Request, state: str = "", code: str = "", error: str = ""
     except gmail.GmailError as problem:
         return show(request, 422, trouble={"gmail": str(problem)})
     return back("gmail")
+
+
+@router.post("/gmail/morning")
+def choose_morning(on: Annotated[str, Form()] = ""):
+    gmail.keep(morning=on == "yes" or None)
+    return back("morning")
 
 
 @router.post("/gmail/disconnect")

@@ -265,6 +265,15 @@ code { font: .9375em ui-monospace, Consolas, "Liberation Mono", monospace; backg
 .steps .tick input { width: 1.25rem; height: 1.25rem; margin: 0; min-height: 0; }
 .or { margin-top: 2rem; }
 
+.details .tick { display: flex; gap: .625rem; align-items: center; font-weight: 400; }
+.tick input { width: 1.25rem; height: 1.25rem; margin: 0; min-height: 0; flex: none; }
+.look { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; margin-top: .75rem; color: var(--soft); }
+section.due + section.due { margin-top: 1.25rem; }
+section.due .from { margin-bottom: .75rem; overflow-wrap: anywhere; }
+section.due .actions { margin-top: 1.25rem; }
+section.due a { text-decoration-color: revert; }
+.warn { margin-top: .75rem; color: var(--bad); }
+
 /* Applications */
 .stage { margin-top: 2.5rem; }
 .stage h2 { display: flex; align-items: baseline; gap: .75rem; padding-bottom: .625rem; border-bottom: 2px solid var(--ink); }

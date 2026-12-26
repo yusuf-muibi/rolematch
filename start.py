@@ -133,7 +133,7 @@ def run(port, read_sites):
     install()
     made = make_private_files()
     stop.unlink(missing_ok=True)
-    env = {**os.environ, "PYTHONUNBUFFERED": "1", **read_settings((ROOT / ".env").read_text(encoding="utf-8-sig"))}
+    env = {**os.environ, "PYTHONUNBUFFERED": "1", "ROLEMATCH_ADDRESS": f"http://localhost:{port}", **read_settings((ROOT / ".env").read_text(encoding="utf-8-sig"))}
 
     if subprocess.run([str(PYTHON), "-m", "alembic", "upgrade", "head"], cwd=ROOT, env=env, **QUIET).returncode:
         raise Stop("The database could not be prepared. Check DATABASE_URL in .env.")

@@ -228,7 +228,18 @@ def report(results):
             print(f"{r.source}: {r.error}")
 
 
-def keep_reading(collect=collect_all, sleep=time.sleep):
+def look_after():
+    """The user's own mail: answers to applications, and the morning email. Each decides for itself if it is time."""
+    from . import inbox, morning
+    with Session(get_engine()) as session:
+        found = inbox.check(session)
+        if found:
+            print(f"{found} new {'answer' if found == 1 else 'answers'} to your applications.", flush=True)
+    with Session(get_engine()) as session:
+        morning.send(session)
+
+
+def keep_reading(collect=collect_all, sleep=time.sleep, also=look_after):
     """Never ends by itself. Each site still decides how often it may be read."""
     first = True
     while True:
@@ -240,6 +251,10 @@ def keep_reading(collect=collect_all, sleep=time.sleep):
             first = False
         except Exception as error:  # a full disk or a busy database must not end it for good
             log.error("Reading stopped early (%s). It is tried again in %d minutes.", type(error).__name__, CHECK_EVERY // 60)
+        try:
+            also()
+        except Exception as error:  # trouble with the mail must not stop the reading of jobs
+            log.error("Looking at your mail stopped early (%s). It is tried again in %d minutes.", type(error).__name__, CHECK_EVERY // 60)
         sleep(CHECK_EVERY)
 
 

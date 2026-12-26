@@ -58,3 +58,23 @@ def send(db, application, version, with_letter=False):
         raise applications.ApplicationError(f"Not sent. {error}.") from None
     applications.sent(db, application, application.version, thread, reference)
 
+
+
+def follow_up(db, application, version, text):
+    """Send a reminder in the same conversation, once."""
+    text = applications.clean_text(text)
+    last = application.replies[-1] if application.replies else None
+    thread = application.gmail_thread
+    subject = f"Re: {application.subject}" if thread else f"Following up: {application.subject}"
+    message = compose(application.send_to, subject, text, application.copy_to,
+                      answers_to=(last.gmail_reference if last and last.gmail_thread == thread else "") or application.gmail_reference)
+    applications.begin_sending(db, application, version, applications.WAITING)
+    try:
+        gmail.send(message, thread)
+    except gmail.Unsure as error:
+        raise applications.ApplicationError(
+            f"{error}. Look in your Gmail under Sent. If it is there, choose I followed up today.") from None
+    except gmail.GmailError as error:
+        applications.not_sent(db, application, application.version)
+        raise applications.ApplicationError(f"Not sent. {error}.") from None
+    applications.followed_up(db, application, application.version, "From your Gmail")
