@@ -147,9 +147,14 @@ def collect_one(session, source, client, now=None):
     if not claim(session, source, now):
         return Result(source.name, "waiting")
     result = Result(source.name, "ok")
-    state = session.get(SourceState, source.name, populate_existing=True)
+
+    def known(ids):
+        found = known_adverts(session, source, ids)
+        session.commit()  # reading a site takes minutes, so never keep the database busy meanwhile
+        return found
     try:
-        batch = source.fetch(client, lambda ids: known_adverts(session, source, ids))
+        batch = source.fetch(client, known)
+        state = session.get(SourceState, source.name, populate_existing=True)
         result.received = len(batch.jobs) + len(batch.still_listed) + batch.other_roles
         result.malformed, result.other_roles = batch.malformed, batch.other_roles
         result.seen = mark_seen(session, source, batch.still_listed, now)

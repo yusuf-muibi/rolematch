@@ -7,7 +7,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 
-from .profile import BY_LOWER
+from .profile import BY_LOWER, is_example
 from .skills import IMPLIES, skills_in
 
 DEFAULT_PATH = "private/cv.toml"
@@ -82,13 +82,16 @@ class CV(Strict):
 def load_cv(path=None):
     path = Path(path or os.environ.get("ROLEMATCH_CV") or DEFAULT_PATH)
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        data = tomllib.loads(path.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         raise CVError("No CV facts found. Copy cv.example.toml to private/cv.toml") from None
     except (OSError, UnicodeDecodeError):
         raise CVError("The CV facts could not be read") from None
     except tomllib.TOMLDecodeError:
         raise CVError("The CV facts are not valid TOML") from None
+    if is_example(path, data, "cv.example.toml"):
+        raise CVError("The CV facts still describe the invented example person. "
+                      f"Open {path} in a text editor, write your own facts, save it and refresh this page")
     try:
         cv = CV(**data)
     except ValidationError as error:

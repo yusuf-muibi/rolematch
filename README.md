@@ -2,7 +2,28 @@
 
 Finds jobs that fit a CV, explains the match and prepares applications for approval. Nothing is sent without the user approving it.
 
-**Status: in progress.** Collecting jobs, scoring them, the web dashboard, application drafts, approval and follow up tracking work. Next comes making it easy for other people to set up.
+**Status: in progress.** Collecting jobs, scoring them, the web dashboard, application drafts, approval, follow up tracking and starting it with one command work.
+
+## Start it
+
+You need [Python 3.12 or newer](https://www.python.org/downloads/) and an internet connection. On Ubuntu or Debian also run `sudo apt install python3-venv`.
+
+1. Get the code: `git clone https://github.com/yusuf-muibi/rolematch`, or choose **Code**, then **Download ZIP** on GitHub and unpack it.
+2. Open a terminal in that folder and run `python start.py`. On macOS and Linux it may be `python3 start.py`. The first time takes a minute or two.
+3. Open <http://localhost:8000> and sign in with the key it shows.
+4. Open `private/profile.toml` in a text editor and replace the invented person with your own roles, years, skills and degree. Refresh the page and the jobs are scored.
+5. When you want drafts, do the same with `private/cv.toml`, using only true facts.
+
+Press Ctrl+C to stop, and run the same command to start again. Each start also reads the job sites that are due. Leave the window open until it says it has finished, because a site stopped halfway is not read again until its gap in [the table below](#where-the-jobs-come-from) has passed.
+
+Everything of yours is in the `private` folder and the `.env` file, which git ignores. Copy both to keep a backup or move to another computer. To update, get the new code and start it again: your files are kept and the database is brought up to date.
+
+| If you want to | Do this |
+|---|---|
+| Use another port | `python start.py --port 8001` |
+| Start without reading the job sites | `python start.py --no-read` |
+| Use the dates of another place | Change `ROLEMATCH_TIMEZONE` in `.env`, such as `Europe/London` |
+| Use PostgreSQL | Put its address in `DATABASE_URL` in `.env`. Jobs already stored are not moved |
 
 ## What works now
 
@@ -90,25 +111,21 @@ If the same application is open in two tabs, the older one cannot overwrite the 
 
 Every job keeps its original link and names the site it came from. The API needs a key because this is a personal tool, not a public job board.
 
-## Run it
+## The API and single steps
 
-You need Python 3.12 or newer and PostgreSQL. Reminders use the date in Lagos. Set `ROLEMATCH_TIMEZONE`, such as `Europe/London`, for another place. To try it alone on one computer without PostgreSQL, set `DATABASE_URL=sqlite:///rolematch.db`.
+`start.py` does the steps below for you. Run them yourself to work on the code or to run rolematch elsewhere. This way reads settings from the terminal, not from `.env`.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 export DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/rolematch
 export ROLEMATCH_API_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
-alembic upgrade head
+alembic upgrade head      # again after every update
 python -m app.collect     # read the sites
 python -m app.report      # see what was found
-mkdir -p private && cp profile.example.toml private/profile.toml   # then describe your own CV in it
-cp cv.example.toml private/cv.toml             # then write your own facts for drafts
 python -m app.match       # see the best matches and why
 uvicorn app.main:app      # start the dashboard and the API
 ```
-
-Open <http://localhost:8000> and sign in with your `ROLEMATCH_API_KEY`. Each job page shows where every point came from, what you have, the gaps and a link to the original advert.
 
 The API takes the same key:
 
@@ -129,15 +146,13 @@ curl -H "Authorization: Bearer $ROLEMATCH_API_KEY" "localhost:8000/api/jobs?role
 | `GET /api/applications/{id}` | One application with its text and history |
 | `GET /api/sources` | When each site was last read, and any problem |
 
-After an update, run `alembic upgrade head` again before you start the app.
-
 ## Tests
 
 ```bash
 pytest
 ```
 
-Tests use invented adverts and never contact the sites. They run on SQLite by default. Set `TEST_DATABASE_URL` to an **empty** PostgreSQL database to include the tests for several runs at once. The tests erase that database.
+Tests use invented adverts and never contact the sites. They run on SQLite by default. Set `TEST_DATABASE_URL` to an **empty** PostgreSQL database to include the tests for several runs at once. The tests erase that database. Set `ROLEMATCH_TEST_START=1` to also install and start a new copy with `start.py`, which needs the internet. GitHub does this on Linux, Windows and macOS for every pull request.
 
 ## Known limits
 
@@ -147,9 +162,10 @@ Tests use invented adverts and never contact the sites. They run on SQLite by de
 * A score is a guide to what to read first, not a forecast of being hired.
 * The location rules read English phrases. When unsure they say `check`, not `open`.
 * Changing a rule about roles or location affects new jobs only. Jobs already stored keep their mark, except that `alembic upgrade head` moves stored data scientist jobs to their own role. Changes to scoring apply to every job at once.
-
 * The first page after a restart is slow with many jobs, because every advert is read again. With 1,500 long invented adverts it took about 6 seconds, then about 0.1.
 * Drafts are plain and follow one pattern. Add a line about why you want that job before you send one.
+* The job sites are read only when you start rolematch, not on a schedule. If a site cannot be reached, even because your internet was off, it waits the full gap before trying again.
+* `start.py` opens the dashboard on this computer only, not to your phone or other people.
 * Follow ups show in the dashboard only. No email or phone reminder is sent.
 * Each job has at most one application.
 * The dashboard is for one person. It has one key and no accounts.

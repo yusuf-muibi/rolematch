@@ -137,3 +137,34 @@ def test_two_sites_finding_the_same_job_at_once(engine):
     assert [r.status for r in results] == ["ok"] * 3
     with Session(engine) as session:
         assert (count(session, Job), count(session, Listing)) == (1, 3)
+
+
+def test_the_dashboard_can_save_while_a_site_is_being_read(engine):
+    """Reading a site takes minutes. On SQLite an open transaction would lock everyone else out."""
+    def fetch(client, known):
+        known(["1"])
+        with Session(engine) as dashboard:
+            dashboard.add(SourceState(source="saved meanwhile"))
+            dashboard.commit()
+        return Batch([raw()])
+    with Session(engine) as session:
+        assert collect_one(session, replace(source(), fetch=fetch), None, NOW).new == 1
+    with Session(engine) as session:
+        assert session.get(SourceState, "saved meanwhile")
+
+
+def test_two_writers_wait_for_each_other(engine):
+    """Both read, then write. Neither may be refused because the other was first."""
+    together = Barrier(2)
+
+    def write(number):
+        together.wait()
+        with Session(engine) as session:
+            count(session, SourceState)
+            session.add(SourceState(source=f"site {number}"))
+            session.commit()
+    for turn in range(10):
+        with ThreadPoolExecutor(2) as pool:
+            list(pool.map(write, (2 * turn, 2 * turn + 1)))
+    with Session(engine) as session:
+        assert count(session, SourceState) == 20
