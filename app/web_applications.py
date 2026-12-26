@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 
-from . import applications
+from . import applications, present
 from .applications import ApplicationError, Conflict
 from .auth import require_session
 from .cv import CVError, load_cv
@@ -83,9 +83,11 @@ def change(request, db, application_id, work, text=None):
 def list_page(request: Request, db: Db):
     today = applications.today()
     groups = {name: [] for name in ["Follow up now", *GROUPS.values()]}
-    for a in db.scalars(applications.listed()):
+    every = db.scalars(applications.listed()).all()
+    for a in every:
         groups["Follow up now" if applications.is_due(a, today) else GROUPS[a.status]].append(a)
-    return page(request, "applications.html", groups=[(name, items) for name, items in groups.items() if items])
+    return page(request, "applications.html", groups=[(name, items) for name, items in groups.items() if items],
+                dates=present.next_dates(every, today))
 
 
 @router.get("/applications/{application_id:int}")

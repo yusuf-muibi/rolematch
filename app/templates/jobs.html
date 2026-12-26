@@ -1,22 +1,46 @@
 {% extends "base.html" %}
-{% from "parts.html" import bar %}
+{% from "parts.html" import scale, some, where %}
+{% set place = "matches" %}
 {% block title %}Your matches, rolematch{% endblock %}
-{% block main %}
-{% if problem %}<p class="notice" role="status"><strong>Jobs are not scored.</strong> {{ problem }}</p>{% endif %}
-{% if due %}<p class="notice" role="status"><strong>{{ due }} follow {{ "up is" if due == 1 else "ups are" }} due.</strong> <a href="/applications">See your applications</a></p>{% endif %}
-<h1>{% if problem %}Open jobs{% else %}Your matches{% endif %}</h1>
+{% block index %}
+{% if page_links %}
+<nav class="leaves" aria-label="Pages">
+  <h2>{{ "Pages" if problem else "Pages, by score" }}</h2>
+  <ol>
+    {% for leaf in page_links %}
+    {% if leaf %}<li><a href="{{ leaf.href }}"{% if leaf.here %} aria-current="page"{% endif %}><b>{{ leaf.number }}</b>{% if leaf.scores %} <span>{{ leaf.scores }}</span>{% endif %}</a></li>
+    {% else %}<li class="jump" aria-hidden="true"></li>{% endif %}
+    {% endfor %}
+  </ol>
+</nav>
+{% endif %}
+{% endblock %}
 
-<form class="filters" method="get" action="/">
-  <label>Search
+{% block main %}
+{% if due %}
+<p class="notice due" role="status"><span><strong>{{ due | length }} follow {{ "up is" if due | length == 1 else "ups are" }} due.</strong>
+  Write to {{ (due[:3] | map(attribute="job.company") | list + (["others"] if due | length > 3 else [])) | words }}.</span>
+  <a href="/applications">See your applications</a></p>
+{% endif %}
+{% if problem %}<p class="notice" role="status"><strong>Jobs are not scored.</strong> {{ problem }}</p>{% endif %}
+
+<div class="title">
+  <h1>{% if problem %}Open jobs{% else %}Your matches{% endif %}</h1>
+  <p class="count">{{ total }} {{ "job" if total == 1 else "jobs" }}, {{ "newest" if problem else "best fit" }} first
+  {%- if filtered %}. <a href="/">Clear filters</a>{% endif %}</p>
+</div>
+
+<form class="filters{% if problem %} unscored{% endif %}" method="get" action="/">
+  <label class="search"><span>Search</span>
     <input type="search" name="q" value="{{ chosen.q }}" maxlength="100" placeholder="Title or company"></label>
-  <label>Role
+  <label><span>Role</span>
     <select name="role">
       <option value="">All roles</option>
       {% for value, name in role_names.items() %}
       <option value="{{ value }}"{% if chosen.role == value %} selected{% endif %}>{{ name }}</option>
       {% endfor %}
     </select></label>
-  <label>Where
+  <label><span>Where</span>
     <select name="reach">
       <option value="">All but closed</option>
       {% for value, name in reach_names.items() %}
@@ -24,9 +48,9 @@
       {% endfor %}
     </select></label>
   {% if not problem %}
-  <label>Score
+  <label><span>Score</span>
     <select name="min_score">
-      <option value="">Any</option>
+      <option value="">Any score</option>
       {% if chosen.min_score and chosen.min_score not in scores %}
       <option value="{{ chosen.min_score }}" selected>{{ chosen.min_score }} or more</option>
       {% endif %}
@@ -38,51 +62,59 @@
   <button>Show</button>
 </form>
 
-<p class="count">{{ total }} {{ "job" if total == 1 else "jobs" }}, {{ "newest" if problem else "best fit" }} first
-  {%- if filtered %}. <a href="/">Clear filters</a>{% endif %}</p>
-
-{% if jobs %}
-<ol class="jobs">
-  {% for job, match in jobs %}
-  <li>
-    {% if match %}
-    <div class="score">
-      <span class="figure"><span class="hidden">Score </span>{{ match.score }}<span class="hidden"> out of 100</span></span>
-      {{ bar(match.score, 100) }}
-      {% if match.certainty == "low" %}<span class="unsure">Low certainty</span>{% endif %}
-    </div>
-    {% endif %}
-    <div class="about">
-      <h2><a href="/jobs/{{ job.id }}">{{ job.title }}</a></h2>
-      <p>{{ job.company }}{% if job.location %}, {{ job.location }}{% endif %}</p>
-      <p class="facts">
-        <span class="reach {{ job.reach }}">{{ reach_names[job.reach] }}</span>
-        {% if job.id in statuses %}<span class="status">{{ status_names[statuses[job.id]] }}</span>{% endif %}
-        {% if job.expires_at %}<span>Closes {{ job.expires_at | last_day }}</span>
-        {% elif job.posted_at %}<span>Posted {{ job.posted_at | day }}</span>{% endif %}
-        <span>From {% for l in job.listings %}{{ sources[l.source].credit }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
-      </p>
+{% for group in groups %}
+<section class="band {{ group.slug }}"{% if group.name %} aria-labelledby="band-{{ group.slug }}"{% endif %}>
+  {% if group.name %}
+  <div class="head"><h2 id="band-{{ group.slug }}">{{ group.name }} <small>{{ group.total }} {{ "job" if group.total == 1 else "jobs" }}{% if group.continued %}, continued{% endif %}</small></h2>
+    {% if loop.first %}<p class="key" aria-hidden="true"><span>Skills</span><span>Experience</span><span>The rest</span></p>{% endif %}</div>
+  {% endif %}
+  <ol class="jobs">
+    {% for job, match in group.jobs %}
+    {% set when, soon = closing(job) %}
+    <li>
+      <div class="mark">
+        {% if match %}<p class="score"><span class="hidden">Score </span>{{ match.score }}<span class="hidden"> out of 100</span></p>{% endif %}
+        {% if job.id in statuses %}<p class="status">{{ status_names[statuses[job.id]] }}</p>{% endif %}
+      </div>
+      <div class="about">
+        <h3><a href="/jobs/{{ job.id }}">{{ job.title }}</a></h3>
+        <p class="who"><b>{{ job.company }}</b>{% if job.location %}, {{ job.location }}{% endif %}</p>
+        <p class="facts">
+          {{ where(job) }}
+          {% if when %}<span{% if soon %} class="soon"{% endif %}>{{ when }}</span>
+          {% elif job.posted_at %}<span>Posted {{ job.posted_at | short }}</span>{% endif %}
+          <span>From {% for l in job.listings %}{{ sources[l.source].credit }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+        </p>
+      </div>
       {% if match %}
-      <p class="skills"><b>Has</b> <span>{{ match.matches | map(attribute="skill") | join(", ") or "Nothing found" }}</span></p>
-      {% set needed = match.gaps | selectattr("required") | map(attribute="skill") | list %}
-      <p class="skills"><b>Gaps</b> <span>{{ needed | join(", ") or "None required" }}</span></p>
-      {% if match.unknown %}<p class="skills"><b>Check</b> <span>{{ match.unknown | join(", ") }} <small>not recognised</small></span></p>{% endif %}
+      <div class="why">
+        {{ scale(match) }}
+        <p class="lost">{{ match | lost }}{% if match.certainty == "low" %}. <span class="unsure">Low certainty</span>{% endif %}</p>
+        {% set needed = match.gaps | selectattr("required") | map(attribute="skill") | list %}
+        <dl>
+          <div class="has"><dt>Has</dt> <dd>{{ match.matches | map(attribute="skill") | join(", ") or "Nothing found" }}</dd></div>
+          <div><dt>Gaps</dt> <dd>{{ some(needed, 5) or "None required" }}</dd></div>
+          {% if match.unknown %}<div><dt>Check</dt> <dd>{{ match.unknown | join(", ") }}, not recognised</dd></div>{% endif %}
+        </dl>
+      </div>
       {% endif %}
-    </div>
-  </li>
-  {% endfor %}
-</ol>
-{% elif filtered %}
-<p class="empty">No open job fits these filters.</p>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% else %}
+{% if filtered %}
+<p class="empty">No open job fits these filters. <a href="/">Show all jobs</a></p>
 {% else %}
 <p class="empty">No open jobs yet. Reading the job sites takes a few minutes after rolematch starts. Refresh this page to see what was found. The lines below show when each site was last read.</p>
 {% endif %}
+{% endfor %}
 
 {% if pages > 1 %}
-<nav class="pages" aria-label="Pages">
-  {% if newer %}<a href="{{ newer }}" rel="prev">Previous</a>{% endif %}
+<nav class="turn" aria-label="Next and previous page">
+  {% if newer %}<a class="button plain" href="{{ newer }}" rel="prev">Previous</a>{% endif %}
   <span>Page {{ current }} of {{ pages }}</span>
-  {% if older %}<a href="{{ older }}" rel="next">Next</a>{% endif %}
+  {% if older %}<a class="button plain" href="{{ older }}" rel="next">Next</a>{% endif %}
 </nav>
 {% endif %}
 
@@ -93,4 +125,45 @@
     {%- if visit.error %}. <span class="problem">Last problem: {{ visit.error }}</span>{% endif %}</p>
   {% endfor %}
 </footer>
+{% endblock %}
+
+{% block you %}
+<aside class="you" aria-labelledby="you">
+  {% if profile %}
+  <h2 id="you">{{ who or "Your profile" }}</h2>
+  <p class="aim">Every job is measured against this.</p>
+
+  <h3>Roles, best liked first</h3>
+  <ol class="roles">
+    {% for role in profile.roles %}<li><b>{{ role_names[role.name] }}</b> <span>{{ "%g" | format(role.years) }} {{ "year" if role.years == 1 else "years" }}</span></li>{% endfor %}
+  </ol>
+
+  <h3>Skills</h3>
+  <dl class="skills">
+    {% for level in ("strong", "working", "learning") %}
+    {% set names = profile.skills.items() | selectattr(1, "equalto", level) | map(attribute=0) | list %}
+    {% if names %}<div class="{{ level }}"><dt>{{ level | capitalize }}</dt><dd>{{ names | join(", ") }}</dd></div>{% endif %}
+    {% endfor %}
+  </dl>
+
+  {% if wanted %}
+  <h3>Asked for most, not on your list</h3>
+  <ul class="wanted">
+    {% for skill, n in wanted %}<li><b>{{ skill }}</b> <span>{{ n }} jobs</span></li>{% endfor %}
+  </ul>
+  {% endif %}
+
+  <h3>Degree</h3>
+  <p>{{ profile.degree | capitalize if profile.degree != "none" else "None listed" }}</p>
+  <p class="how">To change any of this, edit private/profile.toml and refresh the page.</p>
+  {% else %}
+  <h2 id="you">Your profile</h2>
+  <p class="aim">Tell rolematch who you are and it scores every job for you.</p>
+  <ol class="setup">
+    <li>Open private/profile.toml in a text editor.</li>
+    <li>Put in your own roles, years, skills and degree.</li>
+    <li>Save it and refresh this page.</li>
+  </ol>
+  {% endif %}
+</aside>
 {% endblock %}

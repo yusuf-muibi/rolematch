@@ -1,24 +1,43 @@
 {% extends "base.html" %}
+{% set place = "applications" %}
 {% block title %}Your applications, rolematch{% endblock %}
 {% block main %}
-<h1>Your applications</h1>
+<div class="title"><h1>Your applications</h1></div>
 {% for name, items in groups %}
-<section>
+<section class="stage{% if name == "Follow up now" %} now{% elif name == "Finished" %} over{% endif %}">
   <h2>{{ name }} <small>{{ items | length }}</small></h2>
   <ul class="applications">
     {% for a in items %}
-    <li><a href="/applications/{{ a.id }}">{{ a.job.title }}</a>
-      <p>{{ a.job.company }}</p>
+    <li>
+      <div><h3><a href="/applications/{{ a.id }}">{{ a.job.title }}</a></h3>
+        <p class="who">{{ a.job.company }}</p></div>
       <p class="facts">
         {% if name == "Follow up now" or name == "Finished" %}<span class="status">{{ status_names[a.status] }}</span>{% endif %}
         {% if a.applied_on %}<span>Sent {{ a.applied_on | day }}</span>{% endif %}
         {% if a.follow_up_on %}<span>Follow up {{ a.follow_up_on | day }}</span>{% endif %}
         {% if not a.applied_on and a.job.expires_at %}<span>Job closes {{ a.job.expires_at | last_day }}</span>{% endif %}
-      </p></li>
+      </p>
+    </li>
     {% endfor %}
   </ul>
 </section>
 {% else %}
 <p class="empty">None yet. Open a job in <a href="/">your matches</a> and choose Draft an application.</p>
 {% endfor %}
+{% endblock %}
+{% block you %}
+<aside class="you" aria-labelledby="dates">
+  <h2 id="dates">Next dates</h2>
+  {% if dates %}
+  <ol class="dates">
+    {% for d in dates %}
+    <li{% if d.late %} class="late"{% endif %}><time datetime="{{ d.on.isoformat() }}"><b>{{ d.on.day }}</b> {{ d.on.strftime("%b") }}</time>
+      <div><a href="/applications/{{ d.a.id }}">{{ d.what }}{% if d.late %}, due now{% endif %}</a>
+        <p>{{ d.a.job.title }}, {{ d.a.job.company }}</p></div></li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p>No dates yet. When you record that you sent an application, the day to follow up shows here.</p>
+  {% endif %}
+</aside>
 {% endblock %}

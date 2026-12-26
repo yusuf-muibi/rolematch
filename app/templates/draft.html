@@ -1,23 +1,32 @@
 {% extends "base.html" %}
 {% from "parts.html" import text_fields %}
+{% set place = "matches" %}
 {% block title %}Draft for {{ job.title }}, rolematch{% endblock %}
 {% block main %}
 <p class="back"><a href="/jobs/{{ job.id }}">Back to the job</a></p>
-<h1>Draft for {{ job.title }}</h1>
-<p class="company">{{ job.company }}</p>
+<h1 class="job">Draft for {{ job.title }}</h1>
+<p class="company"><b>{{ job.company }}</b></p>
 {% if draft %}
-<p>Every claim comes from your own files. Edit the text, then save it as a draft or approve it. rolematch never sends anything: once approved, you send it yourself.</p>
-<section class="notice" aria-label="Check first">
-  <strong>Check first</strong>
-  <ul>{% for check in draft.checks %}<li>{{ check }}</li>{% endfor %}</ul>
-</section>
-<form class="draft" method="post" action="/jobs/{{ job.id }}/draft">
+<form class="draft" id="draft" method="post" action="/jobs/{{ job.id }}/draft">
   {{ text_fields(draft) }}
-  {# The Enter key presses the first button, so approving must never be first. #}
-  <p class="actions"><button class="quiet" name="approve" value="">Save as draft</button>
-    <button name="approve" value="yes">Save and approve</button></p>
 </form>
 {% else %}
 <p class="notice"><strong>No draft yet.</strong> {{ problem }}</p>
 {% endif %}
+{% endblock %}
+{% block you %}
+<aside class="you" aria-labelledby="check">
+  {% if draft %}
+  <h2 id="check">Check first</h2>
+  <ul class="checks">{% for check in draft.checks %}<li>{{ check }}</li>{% endfor %}</ul>
+  {# The Enter key presses the first button, so approving must never be first. #}
+  <p class="actions"><button class="plain" form="draft" name="approve" value="">Save as draft</button>
+    <button form="draft" name="approve" value="yes">Save and approve</button></p>
+  <h3>Nothing is sent</h3>
+  <p>Every claim comes from your own files. Edit the text, then save it as a draft or approve it. rolematch never sends anything: once approved, you send it yourself.</p>
+  {% else %}
+  <h2 id="check">Your facts</h2>
+  <p>A draft is written only from private/cv.toml and private/profile.toml, so nothing in it is made up.</p>
+  {% endif %}
+</aside>
 {% endblock %}
