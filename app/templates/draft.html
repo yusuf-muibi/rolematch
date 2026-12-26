@@ -11,7 +11,7 @@
   {{ text_fields(draft) }}
 </form>
 {% else %}
-<p class="notice"><strong>No draft yet.</strong> {{ problem }}</p>
+<p class="notice"><strong>No draft yet.</strong> {{ problem }}.</p>
 {% endif %}
 {% endblock %}
 {% block you %}
@@ -26,7 +26,8 @@
   <p>Every claim comes from your own files. Edit the text, then save it as a draft or approve it. rolematch never sends anything: once approved, you send it yourself.</p>
   {% else %}
   <h2 id="check">Your facts</h2>
-  <p>A draft is written only from private/cv.toml and private/profile.toml, so nothing in it is made up.</p>
+  <p>A draft uses only what you wrote about yourself, so nothing in it is made up.</p>
+  <p class="actions"><a class="button" href="/profile">Add your facts</a></p>
   {% endif %}
 </aside>
 {% endblock %}

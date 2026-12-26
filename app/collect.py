@@ -1,9 +1,14 @@
-"""Collect jobs from every site. Run with: python -m app.collect"""
+"""Collect jobs from every site. Run with: python -m app.collect
+
+With --keep it stays and reads each site again whenever its gap has passed."""
+import argparse
 import hashlib
 import logging
 import re
 import sys
+import time
 from dataclasses import dataclass
+from datetime import timedelta
 
 import httpx
 from sqlalchemy import or_, select, update
@@ -19,6 +24,8 @@ from .sources.base import USER_AGENT, SourceError
 from .text import key
 
 log = logging.getLogger("rolematch.collect")
+CHECK_EVERY = 15 * 60  # seconds between looks at which sites are due
+OFFLINE_RETRY = timedelta(minutes=10)
 COMPANY_ENDINGS = re.compile(r"\b(limited|ltd|plc|inc|llc|gmbh|corp|corporation|co|company|nigeria)\b")
 
 
@@ -147,6 +154,7 @@ def collect_one(session, source, client, now=None):
     if not claim(session, source, now):
         return Result(source.name, "waiting")
     result = Result(source.name, "ok")
+    answers = getattr(client, "answers", 0)
 
     def known(ids):
         found = known_adverts(session, source, ids)
@@ -175,15 +183,27 @@ def collect_one(session, source, client, now=None):
         message = str(error) if isinstance(error, SourceError) else f"failed inside rolematch ({type(error).__name__})"
         if not isinstance(error, SourceError):
             log.exception("%s failed", source.name)
-        session.execute(update(SourceState).where(SourceState.source == source.name)
-                        .values(last_error=message[:500]))
+        values = {"last_error": message[:500]}
+        if getattr(error, "offline", False) and getattr(client, "answers", 0) == answers:
+            # This computer had no internet, as just after it wakes up. That was not a visit, so try again soon.
+            values["last_started_at"] = now - source.min_interval + OFFLINE_RETRY
+        session.execute(update(SourceState).where(SourceState.source == source.name).values(**values))
         session.commit()
         return Result(source.name, "failed", error=message)
     return result
 
 
+class Client(httpx.Client):
+    answers = 0  # how many requests reached a site
+
+    def send(self, *args, **kwargs):
+        response = super().send(*args, **kwargs)
+        self.answers += 1
+        return response
+
+
 def make_client():
-    return httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=30, follow_redirects=True)
+    return Client(headers={"User-Agent": USER_AGENT}, timeout=30, follow_redirects=True)
 
 
 def collect_all(engine=None, client=None):
@@ -195,10 +215,7 @@ def collect_all(engine=None, client=None):
     return results
 
 
-def main():
-    logging.basicConfig(level=logging.INFO)
-    logging.getLogger("httpx").setLevel(logging.WARNING)
-    results = collect_all()
+def report(results):
     for r in results:
         if r.status == "ok":
             print(f"{r.source}: {r.received} read, {r.new} new, {r.merged} duplicates merged, "
@@ -207,6 +224,36 @@ def main():
             print(f"{r.source}: skipped, visited too recently")
         else:
             print(f"{r.source}: {r.error}")
+
+
+def keep_reading(collect=collect_all, sleep=time.sleep):
+    """Never ends by itself. Each site still decides how often it may be read."""
+    first = True
+    while True:
+        try:
+            results = collect()
+            report(r for r in results if first or r.status != "waiting")
+            if first:
+                print("Finished reading. Refresh the page to see the jobs. New ones are added every few hours.\n", flush=True)
+            first = False
+        except Exception as error:  # a full disk or a busy database must not end it for good
+            log.error("Reading stopped early (%s). It is tried again in %d minutes.", type(error).__name__, CHECK_EVERY // 60)
+        sleep(CHECK_EVERY)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Read the job sites that are due.")
+    parser.add_argument("--keep", action="store_true", help="stay, and read each site again when it is due")
+    options = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    if options.keep:
+        try:
+            keep_reading()
+        except KeyboardInterrupt:
+            return 0
+    results = collect_all()
+    report(results)
     return 1 if any(r.status == "failed" for r in results) else 0
 
 

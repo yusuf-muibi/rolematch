@@ -214,7 +214,7 @@ def test_without_a_profile_jobs_still_show(web, add, monkeypatch, tmp_path):
     add(raw())
     monkeypatch.setenv("ROLEMATCH_PROFILE", str(tmp_path / "none.toml"))
     page = web.get("/?min_score=80")
-    assert listed(page) == ["Backend Engineer"] and "profile.example.toml" in page.text
+    assert listed(page) == ["Backend Engineer"] and "Add your details" in page.text
     assert "This job is not scored" in web.get(re.search(r"/jobs/\d+", page.text)[0]).text
 
 

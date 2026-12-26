@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from .advert import DEGREES, read_advert
-from .profile import LEVELS, ProfileError, load_profile
+from .profile import LEVELS, ProfileError, in_words, load_profile
 from .text import key
 from .unknown import CERTIFICATE
 
@@ -53,10 +53,6 @@ def _part(name, share, out_of, reason):
     return Part(name=name, points=int(out_of * share + 0.5), out_of=out_of, reason=reason)
 
 
-def _number(value):
-    return f"{value:g}"
-
-
 def _skills(profile, needs, unknown):
     matches, gaps, got, total = [], [], 0.0, 0.0
     for need in needs:
@@ -93,7 +89,8 @@ def _experience(role, advert):
         return _part("experience", 0.5, EXPERIENCE, "The advert does not say how many years it wants")
     share = 1 if role.years >= advert.years else role.years / advert.years
     return _part("experience", share, EXPERIENCE,
-                 f"Wants {advert.years} years ({advert.years_reason}), you have {_number(role.years)}")
+                 f"Wants {in_words(advert.years) if advert.years else 'no experience'} ({advert.years_reason}), "
+                 f"you have {in_words(role.years)}")
 
 
 def _unknown(job, advert):

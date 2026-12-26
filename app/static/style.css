@@ -113,7 +113,7 @@ main.split { display: contents; }
 .you { background: var(--you); color: var(--on-you); padding: 2rem 2rem 2.5rem; position: sticky; top: 0; height: 100dvh; overflow-y: auto; scrollbar-color: var(--on-you-soft) transparent; }
 .you h2 { font-size: 2.125rem; line-height: 1.15; }
 .you h3 { font-size: .9375rem; color: var(--on-you-soft); font-weight: 400; margin: 1.75rem 0 .5rem; }
-.you small, .aim, .how { color: var(--on-you-soft); }
+.you small, .aim { color: var(--on-you-soft); }
 .you a { text-decoration-color: var(--on-you-soft); }
 .you :focus-visible { outline-color: var(--soon); }
 .you .button, .you button { background: var(--on-you); border-color: var(--on-you); color: #06281e; }
@@ -121,14 +121,15 @@ main.split { display: contents; }
 .you .plain { background: transparent; border-color: var(--on-you-soft); color: var(--on-you); }
 .you .plain:hover { background: #ffffff26; border-color: var(--on-you); color: var(--on-you); }
 .aim { margin-top: .5rem; }
-.how { font-size: .875rem; margin-top: 1.5rem; }
+.login .how { font-size: .875rem; margin-top: 1.5rem; }
 .roles li, .wanted li { display: flex; justify-content: space-between; gap: 1rem; padding: .3125rem 0; }
-.roles li:first-child { font-size: 1.25rem; }
+.roles li { align-items: baseline; gap: .5rem; }
+.roles li:first-child { font-size: 1.0625rem; }
+.roles span { font-size: .875rem; }
 .roles span, .wanted span { color: var(--on-you-soft); white-space: nowrap; }
 .skills div { display: grid; grid-template-columns: 5rem 1fr; gap: .25rem; padding: .3125rem 0; }
 .skills dt { font-weight: 400; color: var(--on-you-soft); }
 .skills .strong dd { font-weight: 600; }
-.setup { list-style: decimal; padding-left: 1.25rem; margin-top: 1rem; display: grid; gap: .5rem; }
 
 /* What needs you today */
 .notice { background: var(--tint); padding: .875rem 1.25rem; margin: 0 0 1.75rem; border-radius: 3px; }
@@ -237,6 +238,12 @@ section.due h2 { background: var(--soon); color: var(--on-soon); margin: 0 -1.5r
 section.draft { margin-top: 2.5rem; padding-top: 1.75rem; border-top: 2px solid var(--ink); max-width: none; }
 section.draft .field { max-width: 46rem; }
 
+/* Your profile. The text is code to the program, so its columns must line up. */
+.details { margin-top: 2.5rem; padding-top: 1.75rem; border-top: 2px solid var(--ink); max-width: 56rem; }
+.details .notice { margin: 1rem 0 0; }
+.details textarea { margin-top: 1rem; font: 400 .9375rem/1.6 ui-monospace, Consolas, "Liberation Mono", monospace; tab-size: 2; }
+.details .actions { margin-top: 1rem; }
+
 /* Applications */
 .stage { margin-top: 2.5rem; }
 .stage h2 { display: flex; align-items: baseline; gap: .75rem; padding-bottom: .625rem; border-bottom: 2px solid var(--ink); }
@@ -310,8 +317,9 @@ section.draft .field { max-width: 46rem; }
 @media (max-width: 80rem) {
   .desk { grid-template-columns: minmax(0, 1fr) 19rem; grid-template-rows: auto 1fr; }
   .index { position: static; height: auto; grid-column: 1; flex-direction: row; flex-wrap: wrap; align-items: baseline; padding: 1.25rem 2rem 0; gap: .25rem 1.75rem; overflow: visible; }
-  .places { display: flex; gap: 1.5rem; }
-  .leaves, .theme legend { display: none; }
+  .places { display: flex; gap: 1.25rem; }
+  .leaves, .theme legend, .index .theme [aria-pressed="true"] { display: none; }
+  .index .theme fieldset { flex-wrap: nowrap; }
   .tools { margin: 0 0 0 auto; display: flex; gap: 1rem; align-items: baseline; }
   .you { grid-column: 2; grid-row: 1 / span 2; padding: 1.5rem; }
   .pane { padding: 1.5rem 2rem 3rem; }
@@ -329,7 +337,8 @@ section.draft .field { max-width: 46rem; }
   .pane.rest { padding-top: 0; }
   .facts.narrow { display: flex; }
   .you:empty { display: none; }
-  .index { display: grid; grid-template-columns: 1fr auto; padding-inline: 1.25rem; }
+  .index { display: grid; grid-template-columns: 1fr auto; padding-inline: 1.25rem; column-gap: .5rem; }
+  .places { gap: .875rem; }
   .tools { display: contents; }
   .tools form { grid-column: 2; font-size: .875rem; }
   .tools .theme { grid-row: 2; align-self: center; }

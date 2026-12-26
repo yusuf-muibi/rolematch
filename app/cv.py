@@ -7,7 +7,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 
-from .profile import BY_LOWER, is_example
+from .profile import BY_LOWER, is_example, where_in
 from .skills import IMPLIES, skills_in
 
 DEFAULT_PATH = "private/cv.toml"
@@ -79,19 +79,29 @@ class CV(Strict):
     education: list[Education] = []
 
 
+def cv_path():
+    return Path(os.environ.get("ROLEMATCH_CV") or DEFAULT_PATH)
+
+
 def load_cv(path=None):
-    path = Path(path or os.environ.get("ROLEMATCH_CV") or DEFAULT_PATH)
+    path = Path(path or cv_path())
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8-sig"))
+        text = path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
-        raise CVError("No CV facts found. Copy cv.example.toml to private/cv.toml") from None
+        raise CVError("There are no CV facts yet. Write them on the Profile page") from None
     except (OSError, UnicodeDecodeError):
         raise CVError("The CV facts could not be read") from None
-    except tomllib.TOMLDecodeError:
-        raise CVError("The CV facts are not valid TOML") from None
+    return read_cv(text, path)
+
+
+def read_cv(text, path=None):
+    """The facts in this text. Without a path it is something typed in, not yet saved."""
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise CVError(f"The CV facts are not written in the right form: {where_in(error)}") from None
     if is_example(path, data, "cv.example.toml"):
-        raise CVError("The CV facts still describe the invented example person. "
-                      f"Open {path} in a text editor, write your own facts, save it and refresh this page")
+        raise CVError("The CV facts still describe the invented example person. Write your own on the Profile page")
     try:
         cv = CV(**data)
     except ValidationError as error:

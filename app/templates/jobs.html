@@ -22,7 +22,7 @@
   Write to {{ (due[:3] | map(attribute="job.company") | list + (["others"] if due | length > 3 else [])) | words }}.</span>
   <a href="/applications">See your applications</a></p>
 {% endif %}
-{% if problem %}<p class="notice" role="status"><strong>Jobs are not scored.</strong> {{ problem }}</p>{% endif %}
+{% if problem %}<p class="notice" role="status"><strong>Jobs are not scored.</strong> {{ problem }}.</p>{% endif %}
 
 <div class="title">
   <h1>{% if problem %}Open jobs{% else %}Your matches{% endif %}</h1>
@@ -144,14 +144,14 @@
 {% endblock %}
 
 {% block you %}
-<aside class="you" aria-labelledby="you">
+<aside class="you" aria-labelledby="you" tabindex="0">
   {% if profile %}
   <h2 id="you">{{ who or "Your profile" }}</h2>
   <p class="aim">Every job is measured against this.</p>
 
   <h3>Roles, best liked first</h3>
   <ol class="roles">
-    {% for role in profile.roles %}<li><b>{{ role_names[role.name] }}</b> <span>{{ "%g" | format(role.years) }} {{ "year" if role.years == 1 else "years" }}</span></li>{% endfor %}
+    {% for role in profile.roles %}<li><b>{{ role_names[role.name] }}</b> <span>{{ role.years | in_words | first_up }}</span></li>{% endfor %}
   </ol>
 
   <h3>Skills</h3>
@@ -171,15 +171,10 @@
 
   <h3>Degree</h3>
   <p>{{ profile.degree | capitalize if profile.degree != "none" else "None listed" }}</p>
-  <p class="how">To change any of this, edit private/profile.toml and refresh the page.</p>
   {% else %}
   <h2 id="you">Your profile</h2>
   <p class="aim">Tell rolematch who you are and it scores every job for you.</p>
-  <ol class="setup">
-    <li>Open private/profile.toml in a text editor.</li>
-    <li>Put in your own roles, years, skills and degree.</li>
-    <li>Save it and refresh this page.</li>
-  </ol>
+  <p class="actions"><a class="button" href="/profile">Add your details</a></p>
   {% endif %}
 </aside>
 {% endblock %}

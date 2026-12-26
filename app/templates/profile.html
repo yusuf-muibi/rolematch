@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% set place = "profile" %}
+{% block title %}Your profile, rolematch{% endblock %}
+{% block main %}
+<h1>Your profile</h1>
+{% for box in boxes %}
+<section class="details" aria-labelledby="{{ box.name }}-title">
+  <h2 id="{{ box.name }}-title">{{ box.title }} <small>{{ box.for }}</small></h2>
+  {% if box.saved and not box.problem %}<p class="notice" role="status"><strong>Saved.</strong></p>
+  {% elif box.problem %}<p class="notice{% if box.refused %} problem{% endif %}" id="{{ box.name }}-problem" role="{{ "alert" if box.refused else "status" }}">
+    {%- if box.refused %}Not saved. {% endif %}{{ box.problem }}.</p>{% endif %}
+  <form method="post" action="/profile/{{ box.name }}">
+    <textarea name="text" rows="22" spellcheck="false" autocapitalize="off" maxlength="60000" aria-labelledby="{{ box.name }}-title"
+      {%- if box.problem %} aria-describedby="{{ box.name }}-problem"{% endif %}{% if box.refused %} aria-invalid="true"{% endif %}>
+{{ box.text }}</textarea>
+    <p class="actions"><button>Save {{ box.title | lower }}</button></p>
+  </form>
+</section>
+{% endfor %}
+{% endblock %}
+{% block you %}
+<aside class="you" aria-labelledby="names" tabindex="0">
+  <h2 id="names">Names it knows</h2>
+  <p class="aim">Write roles and skills with these names.</p>
+  <h3>Roles</h3>
+  <p>{{ roles | join(", ") }}</p>
+  <h3>Skills</h3>
+  <p>{{ skills | join(", ") }}</p>
+</aside>
+{% endblock %}

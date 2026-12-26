@@ -1,6 +1,5 @@
-# An invented person, to show the format.
-# Copy this to private/profile.toml, which git ignores, and describe your own CV there.
-# Leave out your name, phone number and email. The file is refused if it has extra settings.
+# An invented person, to show the form. Put your own details in place of these, on the Profile page.
+# Leave out your name, phone number and email. Anything extra here is refused.
 
 degree = "bachelor"  # none, diploma, bachelor, master or doctorate
 
@@ -16,7 +15,7 @@ name = "data_analyst"
 years = 1.5
 
 # strong: could be tested on it today. working: have used it. learning: studying it.
-# The names rolematch knows are in app/skills.py.
+# The names rolematch knows are listed beside this on the Profile page.
 [skills]
 Python = "strong"
 FastAPI = "strong"

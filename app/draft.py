@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from .advert import read_advert
 from .cv import CVError, load_cv
 from .match import score
-from .profile import ProfileError, load_profile
+from .profile import ProfileError, in_words, load_profile
 
 MOST_FACTS = 4  # more than this reads like a list, not a letter
 FIELDS = {"backend_engineer": "backend engineering", "ai_engineer": "AI engineering",
@@ -82,7 +82,7 @@ def _years(profile, job):
     years = next((r.years for r in profile.roles if r.name == job.role), 0)
     if years < 1:
         return ""
-    return f"I have {years:g} {'year' if years == 1 else 'years'} of experience in {FIELDS[job.role]}."
+    return f"I have {in_words(years)} of experience in {FIELDS[job.role]}."
 
 
 def _skills(match):
