@@ -152,7 +152,7 @@ curl -H "Authorization: Bearer $ROLEMATCH_API_KEY" "localhost:8000/api/jobs?role
 pytest
 ```
 
-Tests use invented adverts and never contact the sites. They run on SQLite by default. Set `TEST_DATABASE_URL` to an **empty** PostgreSQL database to include the tests for several runs at once. The tests erase that database. Set `ROLEMATCH_TEST_START=1` to also install and start a new copy with `start.py`, which needs the internet. GitHub does this on Linux, Windows and macOS for every change.
+Tests use invented adverts and never contact the sites. They run on SQLite by default. Set `TEST_DATABASE_URL` to an **empty** PostgreSQL database to include the tests for several runs at once. The tests erase that database. Set `ROLEMATCH_TEST_START=1` to also install and start a new copy with `start.py`, which needs the internet. GitHub does this on Linux, Windows and macOS for every pull request.
 
 ## Known limits
 

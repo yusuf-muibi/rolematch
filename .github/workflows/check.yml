@@ -29,7 +29,9 @@ jobs:
       - run: alembic check
       - run: pytest -q
   # A new copy must start with one command on the computers people really have.
+  # Once for each change to a pull request, because macOS machines are scarce.
   start:
+    if: github.event_name == 'pull_request'
     strategy:
       fail-fast: false
       matrix:
