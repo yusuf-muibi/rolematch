@@ -180,4 +180,4 @@ The browser cookie holds a signed end date, not the key. Signing out clears it f
 
 ## License
 
-MIT. The typefaces, Ojuju and Radio Canada, are under the SIL Open Font License, kept beside them in `app/static/fonts`.
+MIT. The typefaces, Fahkwang and Radio Canada, are under the SIL Open Font License, kept beside them in `app/static/fonts`.
