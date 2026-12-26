@@ -1,6 +1,7 @@
 """The dashboard: plain pages made on the server. They work without scripts and load nothing from other sites."""
 import hashlib
 import re
+import time
 from datetime import timedelta
 from pathlib import Path
 from typing import Annotated
@@ -11,7 +12,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 
-from . import applications, present
+from . import applications, present, second_step
 from .auth import (COOKIE, SESSION_SECONDS, THIS_COMPUTER, api_key, cookie_settings, new_session, require_session, same,
                    session_is_valid)
 from .cv import CVError, load_cv
@@ -26,6 +27,7 @@ from .sources import SOURCES
 
 HERE = Path(__file__).parent
 PER_PAGE = 20
+WRONG_KEY_PAUSE = 0.5  # seconds, so guessing is slow
 THEME_COOKIE = "rolematch_theme"
 THEMES = {"auto": "Auto", "light": "Light", "dark": "Dark"}  # auto follows the computer or phone
 ROLE_NAMES = {
@@ -101,7 +103,7 @@ private = APIRouter(include_in_schema=False, dependencies=[Depends(require_sessi
 
 
 def page(request, name, status=200, **values):
-    values.update(on_this_computer=request.url.hostname in THIS_COMPUTER, theme=theme_in(request.cookies.get(THEME_COOKIE)), here=here(request))
+    values.update(code_needed=bool(second_step.secret()), on_this_computer=request.url.hostname in THIS_COMPUTER, theme=theme_in(request.cookies.get(THEME_COOKIE)), here=here(request))
     return templates.TemplateResponse(request, name, values, status_code=status, headers=HEADERS)
 
 
@@ -137,9 +139,12 @@ def login_page(request: Request):
 
 
 @router.post("/login")
-def login(request: Request, key: Annotated[str, Form(max_length=500)] = ""):
-    if not same(key.strip(), api_key()):
-        return page(request, "login.html", 401, problem="That key is not right.")
+def login(request: Request, key: Annotated[str, Form(max_length=500)] = "", code: Annotated[str, Form(max_length=20)] = ""):
+    # Which of the two was wrong is not said, and five wrong codes stop only someone who has the key.
+    if not same(key.strip(), api_key()) or not second_step.allowed(code):
+        time.sleep(WRONG_KEY_PAUSE)
+        return page(request, "login.html", 401, problem="That key or code is not right. After five wrong codes, wait ten minutes."
+                    if second_step.secret() else "That key is not right.")
     response = RedirectResponse("/", 303)
     response.set_cookie(value=new_session(), max_age=SESSION_SECONDS, **cookie_settings(request))
     return response

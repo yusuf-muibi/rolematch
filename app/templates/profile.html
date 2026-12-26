@@ -76,6 +76,47 @@
   </form>
 </section>
 {% endfor %}
+
+<section class="details" aria-labelledby="backup-title">
+  <h2 id="backup-title">Backup <small>and moving to another computer or a server</small></h2>
+  {% if trouble.backup %}<p class="notice problem" role="alert">Nothing was changed. {{ trouble.backup }}.</p>
+  {% elif saved == "backup" %}<p class="notice" role="status"><strong>Everything from your backup is here.</strong> Connect your Gmail again if this is a new place.</p>{% endif %}
+  <p class="now-set">A copy of your jobs and applications is kept every day, for a week. Download one to keep it somewhere else, or to move. It holds your profile and CVs, but not your key or Gmail connection.</p>
+  <p class="actions"><a class="button" href="/backup">Download a backup</a></p>
+  {% if can_bring_in %}
+  <details{% if trouble.backup %} open{% endif %}><summary>Bring in a backup</summary>
+    <form method="post" action="/backup" enctype="multipart/form-data">
+      <label for="backup">The backup file</label>
+      <input id="backup" type="file" name="file" accept=".zip,application/zip" required>
+      <label class="tick"><input type="checkbox" name="sure" value="yes"> Replace the jobs, applications and profile that are here now</label>
+      <p class="actions"><button class="plain">Bring it in</button></p>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<section class="details" aria-labelledby="sign-title">
+  <h2 id="sign-title">Signing in <small>worth it when rolematch is on a server</small></h2>
+  {% if trouble.sign_in %}<p class="notice problem" role="alert">{{ trouble.sign_in }}.</p>{% elif saved == "sign_in" %}<p class="notice" role="status"><strong>Saved.</strong></p>{% endif %}
+  {% if new_secret %}
+  <p class="now-set">On your phone, add this to an authenticator app such as Google Authenticator, then type the six digits it shows.</p>
+  <p class="now-set"><code>{{ new_secret }}</code></p>
+  <p class="now-set"><a href="{{ secret_link }}">On your phone now? Open it in the app</a></p>
+  <form method="post" action="/sign-in/on">
+    <input type="hidden" name="secret" value="{{ new_secret }}">
+    <label for="code">Six digits</label>
+    <input id="code" class="short" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required>
+    <p class="actions"><button>Turn it on</button></p>
+  </form>
+  {% elif second %}
+  <p class="now-set">Your key and a code from your phone are both needed.</p>
+  <form method="post" action="/sign-in/off"><p class="actions"><button class="plain">Ask for the key only</button></p></form>
+  {% else %}
+  <p class="now-set">Only your key is needed. You can also ask for a code from your phone, so that a stolen key opens nothing.</p>
+  <form method="post" action="/sign-in/start"><p class="actions"><button class="plain">Ask for a code too</button></p></form>
+  {% endif %}
+  <form method="post" action="/sign-in/everywhere"><p class="actions"><button class="plain">Sign out on every device</button></p></form>
+</section>
 {% endblock %}
 {% block you %}
 <aside class="you" aria-labelledby="names" tabindex="0">

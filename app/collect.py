@@ -229,14 +229,15 @@ def report(results):
 
 
 def look_after():
-    """The user's own mail: answers to applications, and the morning email. Each decides for itself if it is time."""
-    from . import inbox, morning
+    """Answers to applications, the morning email and the daily backup. Each decides for itself if it is time."""
+    from . import backup, inbox, morning
     with Session(get_engine()) as session:
         found = inbox.check(session)
         if found:
             print(f"{found} new {'answer' if found == 1 else 'answers'} to your applications.", flush=True)
     with Session(get_engine()) as session:
         morning.send(session)
+    backup.daily()
 
 
 def keep_reading(collect=collect_all, sleep=time.sleep, also=look_after):

@@ -136,12 +136,15 @@ def test_keeps_reading_after_trouble_and_says_only_what_is_new(capsys):
             raise now
         return now
 
+    def broken_mail():
+        raise OSError("SECRET")  # must not stop the reading of jobs
+
     def sleep(seconds):
         naps.append(seconds)
         if len(naps) == 3:
             raise KeyboardInterrupt
     with pytest.raises(KeyboardInterrupt):
-        keep_reading(collect, sleep)
+        keep_reading(collect, sleep, also=broken_mail)
     out = capsys.readouterr().out
     assert out.count("Finished reading") == 1 and out.count("visited too recently") == 1
     assert "b: 0 read, 1 new" in out and naps == [CHECK_EVERY] * 3

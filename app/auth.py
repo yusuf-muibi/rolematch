@@ -8,6 +8,8 @@ from typing import Annotated
 
 from fastapi import Header, HTTPException, Request
 
+from .second_step import round_number, secret
+
 COOKIE = "rolematch_session"
 SESSION_SECONDS = 7 * 24 * 3600
 THIS_COMPUTER = {"localhost", "127.0.0.1", "::1"}
@@ -27,10 +29,12 @@ def same(given, expected):
 def require_key(authorization: Annotated[str, Header()] = ""):
     if not same(authorization, f"Bearer {api_key()}"):
         raise HTTPException(401, "Invalid or missing API key", {"WWW-Authenticate": "Bearer"})
+    if secret():
+        raise HTTPException(403, "The API is closed while signing in needs a code, because it could not ask for one")
 
 
 def _signature(expires):
-    return hmac.new(api_key().encode(), f"rolematch session until {expires}".encode(), hashlib.sha256).hexdigest()
+    return hmac.new(api_key().encode(), f"rolematch session until {expires} round {round_number()}".encode(), hashlib.sha256).hexdigest()
 
 
 def new_session(now=None):

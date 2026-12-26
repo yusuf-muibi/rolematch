@@ -265,6 +265,8 @@ code { font: .9375em ui-monospace, Consolas, "Liberation Mono", monospace; backg
 .steps .tick input { width: 1.25rem; height: 1.25rem; margin: 0; min-height: 0; }
 .or { margin-top: 2rem; }
 
+.details input.short { max-width: 10rem; }
+.details form + form { margin-top: -.25rem; }
 .details .tick { display: flex; gap: .625rem; align-items: center; font-weight: 400; }
 .tick input { width: 1.25rem; height: 1.25rem; margin: 0; min-height: 0; flex: none; }
 .look { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; margin-top: .75rem; color: var(--soft); }

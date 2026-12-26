@@ -46,7 +46,11 @@ docker build -t rolematch .
 docker run -d -p 8000:8000 -v rolematch:/data -e ROLEMATCH_API_KEY=your-long-random-value rolematch
 ```
 
-The cookie needs HTTPS away from your own computer, which Railway provides. The server starts empty: jobs and applications from your computer are not moved.
+The cookie needs HTTPS away from your own computer, which Railway provides.
+
+**To move everything from your computer,** choose **Download a backup** on the Profile page there, and **Bring in a backup** on the Profile page of the server. Then connect Gmail again, after adding the server's address at Google.
+
+**Before you rely on it,** turn on **Ask for a code too** under **Signing in**. A stolen key alone then opens nothing. If you lose the phone, set `ROLEMATCH_SKIP_CODE=yes` where the server runs, sign in with the key, turn the code off and remove the setting.
 
 ## What works now
 
@@ -168,6 +172,12 @@ Seven days after you apply, the dashboard says a follow up is due and suggests a
 
 If the same application is open in two tabs, the older one cannot overwrite the newer one, and the words you typed are shown so you can keep them. Approving happens only in the browser. The API can read applications but has no way to approve one.
 
+## Backups
+
+Every day a copy of the database goes to `private/backups`, and the last seven are kept. **Download a backup** on the Profile page gives one file with your jobs, applications, profile and CVs. It never holds your key or the Gmail connection.
+
+Bringing a backup in replaces what is there. All of it is checked first, so a wrong file changes nothing, and what was there stays in `private/backups` in case it was a mistake. With PostgreSQL, use the backups of that database instead.
+
 ## Where the jobs come from
 
 | Site | How it is read | Shortest gap between visits |
@@ -194,7 +204,7 @@ python -m app.match       # see the best matches and why
 uvicorn app.main:app      # start the dashboard and the API
 ```
 
-The API takes the same key:
+The API takes the same key. It is closed while signing in needs a code:
 
 ```bash
 curl -H "Authorization: Bearer $ROLEMATCH_API_KEY" "localhost:8000/api/jobs?role=backend_engineer&reach=nigeria&reach=open"
