@@ -32,14 +32,14 @@ Everything of yours is in the `private` folder and the `.env` file, which git ig
 * Joins the same job found on several sites into one, keeping every link.
 * Scores each job out of 100 against a CV profile, and shows the matches, the gaps, anything it does not recognise and the reason for every point.
 * Respects each site's limit on visits, even after a restart, a crash or two runs at once.
-* Shows the matches in a private web dashboard that works on a phone, with search and filters.
+* Shows the matches in a private web dashboard with search and filters, for a computer or a phone, in light or dark.
 * Drafts an email and a cover letter for a job, using only facts you wrote down yourself.
 * Keeps each application you approve, records what happened to it, and says when to follow up.
 * Serves the same results through a private API.
 
 ![The dashboard with invented jobs, best fit first](docs/dashboard.png)
 
-The picture shows invented jobs scored against the invented person in `profile.example.toml`.
+The picture shows invented jobs scored against the invented person in `profile.example.toml`. The number grows with the fit. The line beside each job is 100 points long, split the way [the score](#how-a-job-is-scored) is split, and filled as far as the points were earned. Green always means you: your profile and the points you earned. Yellow means a date is close.
 
 | Mark | Meaning |
 |---|---|
@@ -176,8 +176,8 @@ CVs, contact details and API keys stay out of this repository. Your profile live
 
 Applications you save are stored in your own database, with the name and contact details written in them. Choose a database only you can open.
 
-The browser cookie holds a signed end date, not the key. Signing out clears it from that browser, and changing the key ends every session. Away from your own computer the cookie needs HTTPS. The pages run no scripts and load nothing from other sites.
+The browser cookie holds a signed end date, not the key. Signing out clears it from that browser, and changing the key ends every session. Away from your own computer the cookie needs HTTPS. The pages load nothing from other sites and work without scripts. The one script is rolematch's own, and only adds the copy buttons.
 
 ## License
 
-MIT
+MIT. The typefaces, Ojuju and Radio Canada, are under the SIL Open Font License, kept beside them in `app/static/fonts`.
