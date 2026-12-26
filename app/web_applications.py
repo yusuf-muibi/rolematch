@@ -6,11 +6,13 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 
 from . import applications, present
+from .answers import AnswersError, load_answers
 from .applications import ApplicationError, Conflict
 from .auth import require_session
 from .cv import CVError, load_cv
 from .db import Db, utcnow
 from .draft import write_follow_up
+from .how_to_apply import for_job
 from .models import Application
 from .web import STATUS_NAMES, find, page, templates
 
@@ -25,11 +27,18 @@ router = APIRouter(include_in_schema=False, dependencies=[Depends(require_sessio
 Text = Annotated[str, Form()]
 
 
-def texts(subject: Text = "", email: Text = "", cover_letter: Text = ""):
-    return {"subject": subject, "email": email, "cover_letter": cover_letter}
+def texts(send_to: Text = "", copy_to: Text = "", subject: Text = "", email: Text = "", cover_letter: Text = ""):
+    return {"send_to": send_to, "copy_to": copy_to, "subject": subject, "email": email, "cover_letter": cover_letter}
 
 
 Texts = Annotated[dict, Depends(texts)]
+
+
+def my_answers():
+    try:
+        return load_answers()
+    except AnswersError:
+        return []  # the Profile page says what is wrong with them
 
 
 def version_in(value):
@@ -57,7 +66,9 @@ def show(request, a, status=200, problem="", text=None, unsaved=None):
             reminder = write_follow_up(a.job, a.subject, a.applied_on, load_cv())
         except CVError:
             pass  # the reminder still shows, only without suggested words
-    return page(request, "application.html", status, a=a, job=a.job, text=text or a, unsaved=unsaved, problem=problem,
+    how = for_job(a.job)
+    return page(request, "application.html", status, a=a, job=a.job, how=how,
+                answers=my_answers() if a.status == "approved" and how.way != "email" else [], text=text or a, unsaved=unsaved, problem=problem,
                 due=due, reminder=reminder, today=today, steps=applications.next_steps(a),
                 waiting=a.status in applications.WAITING,
                 ended=a.job.expires_at is not None and a.job.expires_at <= now)
@@ -106,7 +117,7 @@ def save_new(request: Request, job_id: int, db: Db, text: Texts, approve: Text =
     except Conflict as error:
         return show(request, applications.for_job(db, job_id), 409, str(error), unsaved=text)
     except ApplicationError as error:
-        return page(request, "draft.html", 422, job=job, draft={**text, "checks": [str(error)]}, problem="")
+        return page(request, "draft.html", 422, job=job, draft={**text, "checks": [str(error)]}, problem="", how=for_job(job))
     return RedirectResponse(f"/applications/{a.id}", 303)
 
 

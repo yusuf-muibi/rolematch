@@ -88,6 +88,8 @@ class Event(BaseModel):
 
 
 class ApplicationDetail(ApplicationSummary):
+    send_to: str
+    copy_to: str
     subject: str
     email: str
     cover_letter: str
@@ -181,7 +183,7 @@ def get_application(application_id: int, db: Db) -> ApplicationDetail:
     found = db.get(Application, application_id) if 0 < application_id < 2**31 else None
     if found is None:
         raise HTTPException(404, "Application not found")
-    return ApplicationDetail(**as_summary(found), subject=found.subject, email=found.email,
+    return ApplicationDetail(**as_summary(found), send_to=found.send_to, copy_to=found.copy_to, subject=found.subject, email=found.email,
                              cover_letter=found.cover_letter,
                              history=[Event(kind=e.kind, note=e.note, at=e.at) for e in found.events])
 

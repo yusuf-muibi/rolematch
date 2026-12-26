@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "parts.html" import text_fields %}
+{% from "parts.html" import how_facts, text_fields %}
 {% set place = "applications" %}
 {% block title %}Application for {{ job.title }}, rolematch{% endblock %}
 {% block script %}{% if a.status != "draft" %}<script src="{{ copy_script }}" defer></script>{% endif %}{% endblock %}
@@ -57,7 +57,12 @@
 <div class="steps">
 <section aria-labelledby="next">
   <h2 id="next">{{ "Or" if a.status == "draft" else "What happened next?" if a.applied_on else "Next step" }}</h2>
-  {% if a.status == "approved" %}<p>Copy the text below, send it yourself with your CV, then record it here.</p>{% endif %}
+  {% if a.status == "approved" %}
+  {% if a.send_to %}<p>Open it in your email program, attach {{ how.attach | map("replace", "CV", "your CV") | list | words }}, send it, then record it here.</p>
+  <p class="actions"><a class="button" href="{{ a | mail_link }}">Open in my email</a></p>
+  {% elif how.way == "site" %}<p>Apply on {{ how.site or "their website" }} with the text below, then record it here.</p>
+  {% else %}<p>Copy the text below, send it yourself with your CV, then record it here.</p>{% endif %}
+  {% endif %}
   <form method="post" action="/applications/{{ a.id }}/status">
     <input type="hidden" name="version" value="{{ a.version }}">
     {% if a.status == "approved" %}
@@ -83,6 +88,17 @@
 {% endif %}
 </div>
 
+{% if answers %}
+<section class="draft" aria-labelledby="answers">
+  <h2 id="answers">Your answers for the form</h2>
+  {% for question, answer in answers %}
+  <div class="field"><label for="answer_{{ loop.index }}">{{ question }}</label>
+  {% if "\n" in answer or answer | length > 90 %}<textarea id="answer_{{ loop.index }}" rows="4" readonly data-copy="Copy">
+{{ answer }}</textarea>{% else %}<input id="answer_{{ loop.index }}" value="{{ answer }}" readonly data-copy="Copy">{% endif %}</div>
+  {% endfor %}
+</section>
+{% endif %}
+
 {% if a.status != "draft" %}
 <section class="draft" aria-labelledby="text">
   <h2 id="text">{{ "The text you approved" if a.approved_at else "The text" }}</h2>
@@ -100,6 +116,8 @@
     {% if job.expires_at %}<div><dt>{{ "Job closed" if ended else "Job closes" }}</dt> <dd class="points">{{ job.expires_at | last_day }}</dd></div>{% endif %}
   </dl>
   <p class="actions"><a class="button plain" href="/jobs/{{ job.id }}">See the job</a></p>
+  {% if a.status in ("draft", "approved") %}<h3>How to apply</h3>
+  {{ how_facts(how) }}{% endif %}
   <h3 id="history">History</h3>
   <ol class="history" aria-labelledby="history">
     {% for e in a.events | reverse %}

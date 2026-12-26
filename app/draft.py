@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from .advert import read_advert
 from .cv import CVError, load_cv
+from .how_to_apply import for_job
 from .match import score
 from .profile import ProfileError, in_words, load_profile
 
@@ -21,6 +22,8 @@ FIELDS = {"backend_engineer": "backend engineering", "ai_engineer": "AI engineer
 
 
 class Draft(BaseModel):
+    send_to: str = ""
+    copy_to: str = ""
     subject: str
     email: str
     cover_letter: str
@@ -117,7 +120,16 @@ def write_draft(job, profile, cv):
         " ".join(filter(None, [skills, degree])),
         "I would welcome the chance to talk about how I can help your team. Thank you for your time.", sign]))
 
-    checks = ["Read the advert for how to apply, and attach your CV yourself."]
+    how = for_job(job, cv.name)
+    if how.way == "email":
+        checks = [f"Attach: {', '.join(how.attach)}."]
+        if not how.subject:
+            checks.append("The advert asks for no special subject, so this one is rolematch's own.")
+    elif how.way == "site":
+        checks = [f"They take applications on {how.site or 'a website'}, so copy what you need from here."]
+    else:
+        checks = ["The advert does not say clearly how to apply, so open it before you send anything."]
+    checks += [f"{check}." for check in how.checks]
     if not relevant:
         checks.append("No fact in your CV file shows a skill this advert names, so the first ones were used.")
     unlisted = {s for _, fact in chosen for s in fact.shows} & {s for n in advert.needs for s in n.skills}
@@ -130,7 +142,8 @@ def write_draft(job, profile, cv):
     if match.unknown:
         checks.append("The advert also requires these, which rolematch does not know: " + ", ".join(match.unknown))
     checks += match.warnings
-    return Draft(subject=f"Application for {job.title}: {cv.name}", email=email, cover_letter=letter, checks=checks)
+    return Draft(send_to=", ".join(how.to), copy_to=", ".join(how.copy),
+                 subject=how.subject or f"Application for {job.title}: {cv.name}", email=email, cover_letter=letter, checks=checks)
 
 
 def write_follow_up(job, subject, applied_on, cv):
@@ -162,6 +175,8 @@ def main(argv=None):
             print("Job not found")
             return 1
         draft = write_draft(job, profile, cv)
+    if draft.send_to:
+        print(f"TO\n{draft.send_to}" + (f"\nCopy to: {draft.copy_to}" if draft.copy_to else "") + "\n\n")
     print(f"EMAIL\nSubject: {draft.subject}\n\n{draft.email}\n\n\nCOVER LETTER\n\n{draft.cover_letter}\n\n\nCHECK FIRST")
     for check in draft.checks:
         print(f"* {check}")

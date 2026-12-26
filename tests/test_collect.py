@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.collect import CHECK_EVERY, Client, Result, claim, collect_one, keep_reading
+from app.collect import CHECK_EVERY, Client, Result, claim, collect_one, keep_reading, known_adverts
 from app.models import Job, Listing, SourceState
 from app.sources import SOURCES
 from app.sources.base import Batch, RawJob, Source, SourceError, get
@@ -74,7 +74,7 @@ def test_limit_holds_even_after_a_failure(session):
 
 
 def test_known_adverts_are_marked_as_still_listed(session):
-    collect_one(session, source(raw("1")), None, NOW)
+    collect_one(session, source(raw("1", apply_text="")), None, NOW)
 
     def fetch(client, known):
         return Batch(still_listed=known(["1", "2"]), other_roles=3)
@@ -82,6 +82,16 @@ def test_known_adverts_are_marked_as_still_listed(session):
     result = collect_one(session, again, None, NOW + HOUR)
     assert (result.received, result.seen, result.other_roles) == (4, 1, 3)
     assert session.scalar(select(Job.last_seen_at)) == NOW + HOUR
+
+
+def test_an_advert_stored_before_how_to_apply_is_opened_once_more(session):
+    """Copies in use hold jobs from before, and only the advert itself can fill this in."""
+    collect_one(session, source(raw("1"), raw("2", company="B", apply_text="Send it to a@example.com")), None, NOW)
+    assert known_adverts(session, source(), ["1", "2"]) == {"2"}
+    assert collect_one(session, source(raw("1", apply_text="")), None, NOW + HOUR).seen == 1
+    assert known_adverts(session, source(), ["1", "2"]) == {"1", "2"}
+    collect_one(session, source(raw("2", company="B", apply_text="")), None, NOW + 2 * HOUR)
+    assert "Send it to a@example.com" in session.scalars(select(Job.apply_text)).all()  # never wiped
 
 
 @pytest.mark.parametrize("offline, answers, waits", [(True, 0, 10), (True, 1, 60), (False, 0, 60)])

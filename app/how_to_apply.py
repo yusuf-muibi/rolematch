@@ -1,0 +1,136 @@
+"""Reads how an advert wants to be answered: by email, to whom and under which subject, or on a website.
+
+Plain rules, no AI. A wrong address would send a CV to a stranger, so when unsure it says so and shows the advert's words."""
+import re
+from dataclasses import dataclass
+
+HEADING = re.compile(r"^\W*(?:method|mode) of application\b\W*|^\W*how to apply\b\W*|^\W*application (?:method|process|instructions?|procedure)\b\W*"
+                     r"|^\W*to apply\W*$", re.I)
+LONGEST = 1500
+
+ADDRESS = re.compile(r"(?<![\w.+-])[\w+-]+(?:\.[\w+-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}(?![\w-])", re.I)
+SEND = re.compile(r"\b(?:send|forward|e-?mail(?:ed)?|mail|submit|apply|application|cvs?|resumes?|résumés?)\b", re.I)
+# An address for help or complaints is not where applications go.
+NOT_FOR_THIS = re.compile(r"\b(?:accommodat\w+|disabilit\w+|privacy|data protection|fraud\w*|scams?|complaints?|unsubscribe|enquir\w+|inquir\w+)\b", re.I)
+COPY = re.compile(r"\b(?:cc|copy(?:ing)?|copied)\b[^@.\n]{0,40}$", re.I)
+
+QUOTES = "\"“”‘’'"
+SUBJECT = "(?:subject|title)(?: line| heading)?(?: of (?:the |your )?(?:e-?mail|mail|message|application))?"
+SUBJECT_RULES = [re.compile(pattern, re.I) for pattern in (
+    rf"\bsubject\b[^.\n{QUOTES}]{{0,60}}[{QUOTES}]([^\n{QUOTES}]{{3,140}})[{QUOTES}]",
+    rf"[{QUOTES}]([^\n{QUOTES}]{{3,140}})[{QUOTES}]\s*(?:as|in|on)\s+(?:the |your )?(?:e-?mail |mail )?{SUBJECT}",
+    rf"\b(?:using|with|use|stating|state|quoting|quote|indicating|indicate|put|including)\s+(?:the |your )?([^.\n,;:]{{3,90}}?)\s+(?:as|in|on)\s+(?:the |your )?(?:e-?mail |mail )?{SUBJECT}\b",
+    r"\bsubject(?: line| heading)?(?: of (?:the |your )?(?:e-?mail|mail|message|application))?\s*(?::|should (?:be|read)|must (?:be|read)|as|=)\s*:?\s*([^.\n;]{3,110})",
+)]
+JOB_WORDS = r"(?:job|role|position|vacancy|post)"
+A_TITLE = re.compile(rf"(?:the |your )?(?:desired |preferred )?(?:title of (?:the )?{JOB_WORDS}|{JOB_WORDS}(?: (?:title|name|position|role))?|title)"
+                     r"(?: (?:you are |you['’]re |being |to be )?(?:applied|applying) for| of interest)?", re.I)
+A_NAME = re.compile(r"(?:the |your )?(?:applicant['’]?s? |candidate['’]?s? )?(?:full |first and last )?names?(?: in full)?", re.I)
+A_BLANK = re.compile(r"[\[(<{]\s*([^\[\](){}<>]{2,60}?)\s*[\])>}]")
+BETWEEN = re.compile(r"(\s+[-–—|/:,]\s+|\s*[|/]\s*|\s+and\s+)", re.I)
+
+ATTACH = (("cover letter", r"\b(?:cover|application|motivation) letters?\b"), ("portfolio", r"\bportfolios?\b"),
+          ("certificates", r"\b(?:certificates|credentials|certifications)\b"),
+          ("passport photograph", r"\bpassport photo(?:graph)?s?\b"), ("supporting documents", r"\bsupporting documents?\b"),
+          ("references", r"\breferences\b"))
+SALARY = re.compile(r"\b(?:salary expectations?|expected salary|current salary)\b", re.I)
+MONEY = re.compile(r"\b(?:application|processing|registration|training|form) fees?\b|\bpay(?:ment)? of\b", re.I)
+FREE_MAIL = re.compile(r"@(?:gmail|yahoo|hotmail|outlook|ymail|aol)\.", re.I)
+SITE = re.compile(r"\b(?:on|at|via|through|visit|to)\s+(?:the |our )?(?:https?://)?((?:[a-z0-9-]+\.)+[a-z]{2,24})(?:/\S*)?", re.I)
+ONLINE = re.compile(r"\b(?:click|link|online|portal|website|career page|careers page|fill (?:in |out )?(?:the |this )?form|google form)\b", re.I)
+GOOGLE_FORM = re.compile(r"^(?:docs\.google\.com|forms\.gle)$", re.I)
+
+
+@dataclass(frozen=True)
+class HowTo:
+    way: str = ""  # email, site, or empty when the advert does not say clearly
+    to: tuple[str, ...] = ()
+    copy: tuple[str, ...] = ()
+    subject: str = ""  # as asked for, with this job's title in it
+    attach: tuple[str, ...] = ("CV",)
+    site: str = ""
+    said: str = ""  # the advert's own words
+    checks: tuple[str, ...] = ()
+
+
+def section_in(description):
+    """The part of a description that tells how to apply."""
+    lines = [line.strip() for line in description.split("\n")]
+    for number, line in enumerate(lines):
+        heading = HEADING.match(line)
+        if heading:
+            rest = [line[heading.end():], *lines[number + 1:number + 13]]
+            return "\n".join(part for part in rest if part)[:LONGEST].strip()
+    # No heading, so only the sentences that give an address and talk about applying.
+    return "\n".join(line for line in lines if ADDRESS.search(line) and SEND.search(line))[:LONGEST]
+
+
+def _addresses(text):
+    to, copy = [], []
+    for line in text.split("\n"):
+        if NOT_FOR_THIS.search(line) and not re.search(r"\b(?:cvs?|resumes?|application)\b", line, re.I):
+            continue
+        for match in ADDRESS.finditer(line):
+            address = match[0].lower()
+            if address not in to + copy:
+                (copy if to and COPY.search(line[:match.start()]) else to).append(address)
+    return tuple(to[:3]), tuple(copy[:3])
+
+
+def _piece(words, title, name):
+    bare = words.strip().strip(QUOTES)
+    if A_TITLE.fullmatch(bare):
+        return title
+    if A_NAME.fullmatch(bare):
+        return name or "[your name]"
+    return None
+
+
+def _subject(text, title, name):
+    for rule in SUBJECT_RULES:
+        found = rule.search(text)
+        if not found:
+            continue
+        words = re.sub(r"\s+", " ", found[1]).strip(f" {QUOTES}").rstrip(".,;")
+        whole = _piece(words, title, name)
+        if whole:
+            return whole[:300]
+        words = A_BLANK.sub(lambda blank: _piece(blank[1], title, name) or f"[{blank[1]}]", words)
+        parts = BETWEEN.split(words)
+        # "Job title and location": the parts that are not filled in stay in brackets, to be seen.
+        filled = [_piece(p, title, name) or p if n % 2 == 0 else p for n, p in enumerate(parts)]
+        if filled != parts:
+            filled = [f"[{p.strip()}]" if n % 2 == 0 and re.fullmatch(r"(?:the |your |preferred )*(?:location|city|state|phone number|years? of experience)", p.strip(), re.I)
+                      else p for n, p in enumerate(filled)]
+        return "".join(filled)[:300]
+    return ""
+
+
+def how_to_apply(title, description="", section=None, name=""):
+    """`section` is what the site itself shows under "how to apply". Without it, the description is searched."""
+    said = (section or section_in(description or "")).strip()[:LONGEST]
+    if not said:
+        return HowTo()
+    to, copy = _addresses(said)
+    hosts = [host.lower() for host in SITE.findall(ADDRESS.sub(" ", said))]
+    site = next((host for host in hosts if "myjobmag" not in host), "")
+    checks = []
+    if MONEY.search(said):
+        checks.append("The advert mentions a payment. Real employers do not charge applicants, so check who this is first")
+    if to and FREE_MAIL.search(to[0]):
+        checks.append(f"{to[0]} is a free email address, not the company's own, so check the employer first")
+    if SALARY.search(said):
+        checks.append("They ask for your salary expectation, so add it")
+    if "email protected" in said.replace("\xa0", " ") and not to:
+        checks.append("The site hides the email address, so open the advert to see it")
+    subject = _subject(said, title, name) if to else ""
+    if "[" in subject and "]" in subject:
+        checks.append("Fill in the part of the subject that is in brackets")
+    attach = ("CV", *(what for what, pattern in ATTACH if re.search(pattern, said, re.I)))
+    way = "email" if to else "site" if site or ONLINE.search(said) else ""
+    return HowTo(way=way, to=to, copy=copy, subject=subject, attach=attach,
+                 site="a Google form" if GOOGLE_FORM.match(site) else site, said=said, checks=tuple(checks))
+
+
+def for_job(job, name=""):
+    return how_to_apply(job.title, job.description, job.apply_text, name)

@@ -31,6 +31,7 @@ class RawJob:
     expires_at: datetime | None = None
     years: tuple[int | None, int | None] = (None, None)
     salary: str = ""
+    apply_text: str | None = None  # None when the site has no such part to look at
 
 
 @dataclass
