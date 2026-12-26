@@ -1,12 +1,11 @@
-# An invented person, to show the format.
-# Copy this to private/cv.toml, which git ignores, and write your own true facts there.
+# An invented person, to show the form. Put your own true facts in place of these, on the Profile page.
 # Drafts repeat these lines word for word, so write each one as you would want an employer to read it.
 
 name = "Ada Example"
 contact = ["ada@example.com"]  # printed under your name, one per line. Leave out what you do not want to share
 
 # Your jobs, latest first. Start each fact with what you did: Built, Led, Reduced.
-# skills is optional. Use it for skills the sentence shows but does not name (names are in app/skills.py).
+# skills is optional. Use it for skills the sentence shows but does not name (the names are listed on the Profile page).
 [[work]]
 title = "Backend Developer"
 company = "Example Pay"

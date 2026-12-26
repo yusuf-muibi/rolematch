@@ -2,6 +2,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Callable
 
+import httpx
+
 MAX_BYTES = 15_000_000
 USER_AGENT = "rolematch/0.1 (personal job finder; +https://github.com/yusuf-muibi/rolematch)"
 
@@ -9,9 +11,10 @@ USER_AGENT = "rolematch/0.1 (personal job finder; +https://github.com/yusuf-muib
 class SourceError(Exception):
     """A site could not be read. The message is safe to store and show."""
 
-    def __init__(self, message, gone=False):
+    def __init__(self, message, gone=False, offline=False):
         super().__init__(message)
         self.gone = gone  # only this page was removed
+        self.offline = offline  # no connection was made, so the site never noticed
 
 
 @dataclass
@@ -62,7 +65,8 @@ def get(client, url, **params):
     except SourceError:
         raise
     except Exception as error:  # network errors come in many types
-        raise SourceError(f"could not be reached ({type(error).__name__})") from error
+        raise SourceError(f"could not be reached ({type(error).__name__})",
+                          offline=isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout))) from error
 
 
 def on_site(url, host):

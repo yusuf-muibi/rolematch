@@ -79,6 +79,18 @@ def test_a_busy_port_is_explained_before_anything_is_changed(folder, capsys):
     assert not (folder / ".env").exists()
 
 
+def test_a_second_start_points_to_the_first(folder, monkeypatch, capsys):
+    monkeypatch.setattr(start, "answers", lambda port: True)
+    assert start.main(["--no-read"]) == 1
+    assert "already running. Open http://localhost:8000" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(os.name == "nt", reason="there it works, and is tested below")
+def test_running_by_itself_is_only_for_windows(folder, capsys):
+    assert start.main(["--background", "on"]) == 1
+    assert "leave this window open" in capsys.readouterr().err and not (folder / ".env").exists()
+
+
 def test_the_untouched_example_is_never_taken_for_the_user(tmp_path):
     """Otherwise jobs would be scored, and letters signed, for an invented person."""
     for example, load, error in (("profile.example.toml", load_profile, ProfileError),
@@ -134,15 +146,21 @@ class Running:
         return self.process.wait(30)
 
 
-@pytest.mark.skipif(not os.environ.get("ROLEMATCH_TEST_START"), reason="set ROLEMATCH_TEST_START=1 to run it")
-def test_a_new_copy_starts_with_one_command_and_starts_again(tmp_path):
-    folder = tmp_path / "a new copy"  # a space in the path is common on Windows
+def new_copy(folder):
     folder.mkdir()
     for name in ("app", "migrations"):
         shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
     for name in ("start.py", "alembic.ini", "requirements.txt", "profile.example.toml", "cv.example.toml"):
         shutil.copy(ROOT / name, folder)
+    return folder
 
+
+for_real = pytest.mark.skipif(not os.environ.get("ROLEMATCH_TEST_START"), reason="set ROLEMATCH_TEST_START=1 to run it")
+
+
+@for_real
+def test_a_new_copy_starts_with_one_command_and_starts_again(tmp_path):
+    folder = new_copy(tmp_path / "a new copy")  # a space in the path is common on Windows
     first = Running(folder)
     try:
         page = first.page_after_sign_in()
@@ -164,3 +182,52 @@ def test_a_new_copy_starts_with_one_command_and_starts_again(tmp_path):
         assert "Your matches" in page and "not scored" not in page
     finally:
         second.stop()
+
+
+@for_real
+def test_the_stop_file_ends_it(tmp_path):
+    """How --background off reaches a copy that has no window."""
+    running = Running(new_copy(tmp_path / "copy"))
+    try:
+        assert start.answers(running.port)
+        (tmp_path / "copy" / "private" / "stop").touch()
+        assert running.process.wait(30) == 0
+        assert not start.answers(running.port)
+        assert not (tmp_path / "copy" / "private" / "stop").exists()
+    finally:
+        running.stop()
+
+
+@for_real
+@pytest.mark.skipif(os.name != "nt", reason="made for Windows")
+def test_on_windows_it_runs_by_itself_until_turned_off(tmp_path):
+    import winreg
+
+    def what_windows_starts():
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, start.RUN_KEY) as programs:
+            try:
+                return winreg.QueryValueEx(programs, "rolematch")[0]
+            except FileNotFoundError:
+                return ""
+
+    def switch(folder, to, port):
+        done = subprocess.run([sys.executable, "start.py", "--background", to, "--port", str(port)], cwd=folder,
+                              capture_output=True, text=True, timeout=420)
+        assert done.returncode == 0, done.stdout + done.stderr
+        return done.stdout
+
+    old, new = new_copy(tmp_path / "old copy"), new_copy(tmp_path / "new copy")
+    first, second = free_port(), free_port()
+    try:
+        said = switch(old, "on", first)
+        assert "runs by itself" in said and re.search(r"this key: \S+", said)
+        assert start.answers(first) and "old copy" in what_windows_starts() and "--hidden" in what_windows_starts()
+        log = (old / "private" / "rolematch.log").read_text(encoding="utf-8")
+        assert "rolematch is running" in log and re.search(r"this key: (\S+)", said)[1] not in log
+
+        switch(new, "on", second)  # the update takes over from the old copy
+        assert start.answers(second) and not start.answers(first)
+        assert "new copy" in what_windows_starts()
+    finally:
+        switch(new, "off", second)
+    assert not start.answers(second) and what_windows_starts() == ""

@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import func, select, text
 
-from . import applications, web, web_applications
+from . import applications, web, web_applications, web_profile
 from .auth import require_key
 from .cv import CV, CVError, load_cv
 from .db import Db, utcnow
@@ -22,6 +22,7 @@ app = FastAPI(title="rolematch", docs_url=None, redoc_url=None, openapi_url=None
 app.mount("/static", StaticFiles(directory=web.HERE / "static"))
 app.include_router(web.router)
 app.include_router(web_applications.router)
+app.include_router(web_profile.router)
 
 Role = Literal[tuple(ROLES)]
 Reach = Literal["nigeria", "open", "check", "closed", "relocation"]

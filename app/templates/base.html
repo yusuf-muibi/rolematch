@@ -19,6 +19,7 @@
     <nav class="places" aria-label="Main">
       <a href="/"{% if place == "matches" %} aria-current="page"{% endif %}>Matches</a>
       <a href="/applications"{% if place == "applications" %} aria-current="page"{% endif %}>Applications</a>
+      <a href="/profile"{% if place == "profile" %} aria-current="page"{% endif %}>Profile</a>
     </nav>
     {% block index %}{% endblock %}
     <div class="tools">

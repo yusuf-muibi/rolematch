@@ -2,7 +2,7 @@
 
 Finds jobs that fit a CV, explains the match and prepares applications for approval. Nothing is sent without the user approving it.
 
-**Status: in progress.** Collecting jobs, scoring them, the web dashboard, application drafts, approval, follow up tracking and starting it with one command work.
+**Status: in progress.** Collecting jobs, scoring them, the web dashboard, application drafts, approval, follow up tracking, starting it with one command, and running it on a server work.
 
 ## Start it
 
@@ -11,10 +11,12 @@ You need [Python 3.12 or newer](https://www.python.org/downloads/) and an intern
 1. Get the code: `git clone https://github.com/yusuf-muibi/rolematch`, or choose **Code**, then **Download ZIP** on GitHub and unpack it.
 2. Open a terminal in that folder and run `python start.py`. On macOS and Linux it may be `python3 start.py`. The first time takes a minute or two.
 3. Open <http://localhost:8000> and sign in with the key it shows.
-4. Open `private/profile.toml` in a text editor and replace the invented person with your own roles, years, skills and degree. Refresh the page and the jobs are scored.
-5. When you want drafts, do the same with `private/cv.toml`, using only true facts.
+4. Choose **Profile** and put your own roles, years, skills and degree in place of the invented person. Save it and the jobs are scored.
+5. When you want drafts, do the same with the facts below it, using only true ones.
 
-Press Ctrl+C to stop, and run the same command to start again. Each start also reads the job sites that are due. Leave the window open until it says it has finished, because a site stopped halfway is not read again until its gap in [the table below](#where-the-jobs-come-from) has passed.
+Press Ctrl+C to stop, and run the same command to start again. While it runs, it reads each job site again whenever its gap in [the table below](#where-the-jobs-come-from) has passed. The first time, leave the window open until it says it has finished.
+
+**On Windows it can run by itself.** Run `python start.py --background on` once. From then on it starts without a window each time you sign in, and keeps looking for new jobs while the computer is on. `python start.py --background off` ends that.
 
 Everything of yours is in the `private` folder and the `.env` file, which git ignores. Copy both to keep a backup or move to another computer. To update, get the new code and start it again: your files are kept and the database is brought up to date.
 
@@ -22,8 +24,29 @@ Everything of yours is in the `private` folder and the `.env` file, which git ig
 |---|---|
 | Use another port | `python start.py --port 8001` |
 | Start without reading the job sites | `python start.py --no-read` |
+| Run by itself, or stop doing so (Windows) | `python start.py --background on`, or `off` |
 | Use the dates of another place | Change `ROLEMATCH_TIMEZONE` in `.env`, such as `Europe/London` |
 | Use PostgreSQL | Put its address in `DATABASE_URL` in `.env`. Jobs already stored are not moved |
+
+## Put it on a server
+
+Then it looks for jobs day and night, and opens on your phone too. One copy serves one person: it has one key and one profile, so give each person their own copy.
+
+The `Dockerfile` is all a host needs. These are the steps on [Railway](https://railway.com):
+
+1. Choose **New Project**, then **Deploy from GitHub repo**, and pick your copy of this repository. The first start stops with a message until the next two steps are done.
+2. Right click the empty canvas, choose **Volume**, connect it to the service and enter `/data` as the mount path. Your profile, jobs and applications live there.
+3. In the service, open **Variables** and add `ROLEMATCH_API_KEY` with a long random value of at least 20 characters. It is the only thing between the internet and your applications. Then deploy.
+4. In **Settings**, under **Networking**, choose **Generate Domain**. Open the address, sign in with the key and fill in **Profile**.
+
+Elsewhere, run the container with a volume on `/data`:
+
+```bash
+docker build -t rolematch .
+docker run -d -p 8000:8000 -v rolematch:/data -e ROLEMATCH_API_KEY=your-long-random-value rolematch
+```
+
+The cookie needs HTTPS away from your own computer, which Railway provides. The server starts empty: jobs and applications from your computer are not moved.
 
 ## What works now
 
@@ -32,6 +55,7 @@ Everything of yours is in the `private` folder and the `.env` file, which git ig
 * Marks whether someone in Nigeria can take each job, and shows the words in the advert that decided it.
 * Joins the same job found on several sites into one, keeping every link.
 * Scores each job out of 100 against a CV profile, and shows the matches, the gaps, anything it does not recognise and the reason for every point.
+* Reads the sites again by itself for as long as it runs, on your computer or on a server.
 * Respects each site's limit on visits, even after a restart, a crash or two runs at once.
 * Shows the matches in a private web dashboard with search and filters, for a computer or a phone, in light or dark.
 * Drafts an email and a cover letter for a job, using only facts you wrote down yourself.
@@ -107,7 +131,7 @@ If the same application is open in two tabs, the older one cannot overwrite the 
 | Site | How it is read | Shortest gap between visits |
 |---|---|---|
 | [MyJobMag](https://www.myjobmag.com) | Three public field pages, slowly. Its `robots.txt` is followed and each advert is opened once | 6 hours |
-| [Jobicy](https://jobicy.com) | Its [public API](https://jobicy.com/jobs-rss-feed), worldwide and EMEA jobs only | 1 hour |
+| [Jobicy](https://jobicy.com) | Its [public API](https://jobicy.com/jobs-rss-feed), worldwide and EMEA jobs only | 6 hours |
 | [Remotive](https://remotive.com) | Its public API | 6 hours |
 
 Every job keeps its original link and names the site it came from. The API needs a key because this is a personal tool, not a public job board.
@@ -153,7 +177,7 @@ curl -H "Authorization: Bearer $ROLEMATCH_API_KEY" "localhost:8000/api/jobs?role
 pytest
 ```
 
-Tests use invented adverts and never contact the sites. They run on SQLite by default. Set `TEST_DATABASE_URL` to an **empty** PostgreSQL database to include the tests for several runs at once. The tests erase that database. Set `ROLEMATCH_TEST_START=1` to also install and start a new copy with `start.py`, which needs the internet. GitHub does this on Linux, Windows and macOS for every pull request.
+Tests use invented adverts and never contact the sites. They run on SQLite by default. Set `TEST_DATABASE_URL` to an **empty** PostgreSQL database to include the tests for several runs at once. The tests erase that database. Set `ROLEMATCH_TEST_START=1` to also install and start a new copy with `start.py`, which needs the internet. GitHub does this on Linux, Windows and macOS for every pull request, and also builds and tries the container.
 
 ## Known limits
 
@@ -165,15 +189,16 @@ Tests use invented adverts and never contact the sites. They run on SQLite by de
 * Changing a rule about roles or location affects new jobs only. Jobs already stored keep their mark, except that `alembic upgrade head` moves stored data scientist jobs to their own role. Changes to scoring apply to every job at once.
 * The first page after a restart is slow with many jobs, because every advert is read again. With 1,500 long invented adverts it took about 6 seconds, then about 0.1.
 * Drafts are plain and follow one pattern. Add a line about why you want that job before you send one.
-* The job sites are read only when you start rolematch, not on a schedule. If a site cannot be reached, even because your internet was off, it waits the full gap before trying again.
-* `start.py` opens the dashboard on this computer only, not to your phone or other people.
+* The job sites are read only while rolematch runs. A site that refuses or breaks is left alone for its full gap. When your computer had no internet, it tries again after 10 minutes.
+* Running by itself on your own computer is made for Windows.
+* `start.py` opens the dashboard on this computer only. To open it on your phone, put it on a server.
 * Follow ups show in the dashboard only. No email or phone reminder is sent.
 * Each job has at most one application.
 * The dashboard is for one person. It has one key and no accounts.
 
 ## Privacy
 
-CVs, contact details and API keys stay out of this repository. Your profile lives in `private/`, which git ignores. It holds only roles, years, skills and degree, and a file with anything else in it is refused. The facts for drafts, with your name and contact details, live beside it in `private/cv.toml`. Scores are worked out when asked for and never stored.
+CVs, contact details and API keys stay out of this repository. Your profile lives in `private/`, which git ignores, or on the volume of your own server. It holds only roles, years, skills and degree, and a file with anything else in it is refused. The facts for drafts, with your name and contact details, live beside it in `private/cv.toml`. Scores are worked out when asked for and never stored.
 
 Applications you save are stored in your own database, with the name and contact details written in them. Choose a database only you can open.
 

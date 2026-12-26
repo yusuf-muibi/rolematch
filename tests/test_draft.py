@@ -55,7 +55,7 @@ def test_learning_is_called_learning_and_implied_skills_use_their_real_name(cv, 
     text = write_draft(job(role="data_analyst", description="SQL, Python and Power BI"), profile, cv).email
     assert "I am currently learning Power BI." in text
     assert "worked with PostgreSQL and Python." in text
-    assert "1.5 years of experience in data analysis" in text
+    assert "I have more than a year of experience in data analysis" in text
 
 
 def test_a_role_outside_the_profile_claims_no_years(cv, profile):
@@ -137,7 +137,7 @@ def test_without_facts_the_page_says_what_to_do(web, add, engine, monkeypatch, t
     monkeypatch.setenv("ROLEMATCH_CV", str(tmp_path / "none.toml"))
     add(raw())
     number = number_of(engine)
-    assert "cv.example.toml" in web.get(f"/jobs/{number}/draft").text
+    assert "Add your facts" in web.get(f"/jobs/{number}/draft").text
     assert web.get(f"/api/jobs/{number}/draft", headers={"Authorization": "Bearer test-key"}).status_code == 503
 
 
@@ -155,7 +155,7 @@ def test_plain_sqlite_file_collects_and_drafts(tmp_path, monkeypatch, capsys):
         "jobicy": source(raw("1", description=BACKEND)), "myjobmag": source(raw("2"), name="myjobmag")})
     monkeypatch.setenv("ROLEMATCH_PROFILE", "profile.example.toml")
     monkeypatch.setenv("ROLEMATCH_CV", "cv.example.toml")
-    assert collect.main() == 0
+    assert collect.main([]) == 0
     assert "1 new" in capsys.readouterr().out
     assert drafting.main(["1"]) == 0
     printed = capsys.readouterr().out

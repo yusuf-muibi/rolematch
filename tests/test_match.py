@@ -5,7 +5,7 @@ import pytest
 from app.advert import Need, read_advert
 from app.match import main, rank, score
 from app.models import Job
-from app.profile import Profile, ProfileError, load_profile
+from app.profile import Profile, ProfileError, in_words, load_profile
 from app.skills import IMPLIES, SKILLS, skills_in
 
 PROFILE = dict(
@@ -314,12 +314,20 @@ def test_bad_profile_is_explained_without_quoting_it(tmp_path, monkeypatch, chan
     assert "SECRET" not in str(error.value)
 
 
+@pytest.mark.parametrize("years, words", [
+    (0, "less than a year"), (0.5, "less than a year"), (0.8, "almost a year"), (1, "1 year"), (1.5, "more than a year"),
+    (1.9, "almost 2 years"), (2, "2 years"), (2.5, "more than 2 years"), (3.5, "more than 3 years"), (3.75, "almost 4 years"),
+])
+def test_years_are_said_as_people_say_them(years, words):
+    assert in_words(years) == words
+
+
 def test_missing_or_broken_profile(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("ROLEMATCH_PROFILE", str(tmp_path / "none.toml"))
     assert main([]) == 1
-    assert "profile.example.toml" in capsys.readouterr().out
+    assert "Profile page" in capsys.readouterr().out
     (tmp_path / "bad.toml").write_text("not toml at all")
-    with pytest.raises(ProfileError, match="valid TOML"):
+    with pytest.raises(ProfileError, match="right form: look at line 1"):
         load_profile(tmp_path / "bad.toml")
 
 

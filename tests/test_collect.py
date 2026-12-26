@@ -3,14 +3,15 @@ from dataclasses import replace
 from datetime import timedelta
 from threading import Barrier
 
+import httpx
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.collect import claim, collect_one
+from app.collect import CHECK_EVERY, Client, Result, claim, collect_one, keep_reading
 from app.models import Job, Listing, SourceState
 from app.sources import SOURCES
-from app.sources.base import Batch, RawJob, Source, SourceError
+from app.sources.base import Batch, RawJob, Source, SourceError, get
 from tests.conftest import NOW
 
 HOUR = timedelta(hours=1)
@@ -81,6 +82,59 @@ def test_known_adverts_are_marked_as_still_listed(session):
     result = collect_one(session, again, None, NOW + HOUR)
     assert (result.received, result.seen, result.other_roles) == (4, 1, 3)
     assert session.scalar(select(Job.last_seen_at)) == NOW + HOUR
+
+
+@pytest.mark.parametrize("offline, answers, waits", [(True, 0, 10), (True, 1, 60), (False, 0, 60)])
+def test_no_internet_is_not_a_visit(session, offline, answers, waits):
+    """After sleep a laptop has no internet for a moment. Losing it halfway still counts as a visit."""
+    class Browser:
+        answers = 0
+    browser = Browser()
+
+    def fetch(client, known):
+        client.answers += answers
+        raise SourceError("could not be reached", offline=offline)
+    broken = replace(source(), fetch=fetch)
+    assert collect_one(session, broken, browser, NOW).status == "failed"
+    assert not claim(session, broken, NOW + timedelta(minutes=waits - 1))
+    assert claim(session, broken, NOW + timedelta(minutes=waits))
+
+
+def test_only_a_missing_connection_counts_as_offline():
+    def fails(error):
+        def handler(request):
+            raise error
+        with Client(transport=httpx.MockTransport(handler)) as client, pytest.raises(SourceError) as problem:
+            get(client, "https://example.com")
+        return problem.value.offline, client.answers
+    assert fails(httpx.ConnectError("no internet")) == (True, 0)
+    assert fails(httpx.ReadTimeout("slow")) == (False, 0)
+    with Client(transport=httpx.MockTransport(lambda request: httpx.Response(503))) as client:
+        with pytest.raises(SourceError) as problem:
+            get(client, "https://example.com")
+    assert (problem.value.offline, client.answers) == (False, 1)
+
+
+def test_keeps_reading_after_trouble_and_says_only_what_is_new(capsys):
+    rounds = iter([[Result("a", "ok", new=2), Result("b", "waiting")], OSError("SECRET"),
+                   [Result("a", "waiting"), Result("b", "ok", new=1)]])
+    naps = []
+
+    def collect():
+        now = next(rounds)
+        if isinstance(now, Exception):
+            raise now
+        return now
+
+    def sleep(seconds):
+        naps.append(seconds)
+        if len(naps) == 3:
+            raise KeyboardInterrupt
+    with pytest.raises(KeyboardInterrupt):
+        keep_reading(collect, sleep)
+    out = capsys.readouterr().out
+    assert out.count("Finished reading") == 1 and out.count("visited too recently") == 1
+    assert "b: 0 read, 1 new" in out and naps == [CHECK_EVERY] * 3
 
 
 def test_unexpected_errors_do_not_leak_details(session):

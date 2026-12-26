@@ -1,0 +1,9 @@
+# Only what the server needs, and never anything private.
+*
+!requirements.txt
+!alembic.ini
+!profile.example.toml
+!cv.example.toml
+!migrations
+!app
+**/__pycache__

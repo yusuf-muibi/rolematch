@@ -12,14 +12,14 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 
 from . import applications, present
-from .auth import (COOKIE, SESSION_SECONDS, api_key, cookie_settings, new_session, require_session, same,
+from .auth import (COOKIE, SESSION_SECONDS, THIS_COMPUTER, api_key, cookie_settings, new_session, require_session, same,
                    session_is_valid)
 from .cv import CVError, load_cv
 from .db import Db, utcnow
 from .draft import write_draft
 from .match import DEGREE, EXPERIENCE, REACH, ROLE, SKILLS, rank, score
 from .models import Application, Job, SourceState
-from .profile import ProfileError, load_profile
+from .profile import ProfileError, in_words, load_profile
 from .queries import open_jobs
 from .sources import SOURCES
 
@@ -52,6 +52,7 @@ HEADERS = {
                                "script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     "Cache-Control": "no-store",
     "Referrer-Policy": "no-referrer",
+    "X-Robots-Tag": "noindex, nofollow",
     "X-Content-Type-Options": "nosniff",
 }
 
@@ -81,7 +82,7 @@ def static(name):
 
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters.update(day=day, short=lambda at: f"{at.day} {at:%b}", last_day=last_day, local_day=lambda at: day(applications.local(at)),
-                             marks=present.marks, lost=present.lost, words=present.words,
+                             marks=present.marks, lost=present.lost, words=present.words, in_words=in_words,
                              first_up=lambda text: text[:1].upper() + text[1:])
 templates.env.globals.update(role_names=ROLE_NAMES, reach_names=REACH_NAMES, sources=SOURCES, scores=SCORES,
                              status_names=STATUS_NAMES, themes=THEMES, hundred=HUNDRED, style=static("style.css"),
@@ -92,7 +93,7 @@ private = APIRouter(include_in_schema=False, dependencies=[Depends(require_sessi
 
 
 def page(request, name, status=200, **values):
-    values.update(theme=theme_in(request.cookies.get(THEME_COOKIE)), here=here(request))
+    values.update(on_this_computer=request.url.hostname in THIS_COMPUTER, theme=theme_in(request.cookies.get(THEME_COOKIE)), here=here(request))
     return templates.TemplateResponse(request, name, values, status_code=status, headers=HEADERS)
 
 

@@ -12,7 +12,7 @@
       {% if problem %}<p class="problem" id="problem" role="alert">{{ problem }}</p>{% endif %}
       <button>Sign in</button>
     </form>
-    <p class="how">The key is shown in the window where you started rolematch, and kept in the .env file.</p>
+    {% if on_this_computer %}<p class="how">The key is shown in the window where you started rolematch, and kept in the .env file.</p>{% endif %}
     {% include "theme.html" %}
   </main>
   <section class="poster" aria-label="How a job earns its 100 points">

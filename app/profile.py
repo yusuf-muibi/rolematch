@@ -1,5 +1,6 @@
 """The CV profile that jobs are compared with. It stays in a private file, never in git."""
 import os
+import re
 import tomllib
 from pathlib import Path
 from typing import Annotated, Literal
@@ -13,6 +14,17 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PATH = "private/profile.toml"
 LEVELS = {"strong": 1.0, "working": 0.8, "learning": 0.4}
 BY_LOWER = {name.lower(): name for name in SKILLS}
+
+
+def in_words(years):
+    """Nobody says 3.5 years, so 3.5 becomes "more than 3 years"."""
+    if years < 0.75:
+        return "less than a year"
+    whole, almost = int(years), years % 1 >= 0.75
+    if almost:
+        return f"almost {'a year' if whole == 0 else f'{whole + 1} years'}"
+    number = "a year" if whole == 1 and years % 1 else "1 year" if whole == 1 else f"{whole} years"
+    return f"more than {number}" if years % 1 else number
 
 
 class ProfileError(Exception):
@@ -73,28 +85,45 @@ class Profile(BaseModel):
 def is_example(path, data, example):
     """True for a copy of the invented example that nobody has edited yet."""
     example = ROOT / example
-    return (example.exists() and path.resolve() != example
+    return (example.exists() and (path is None or path.resolve() != example)
             and data == tomllib.loads(example.read_text(encoding="utf-8")))
 
 
+def profile_path():
+    return Path(os.environ.get("ROLEMATCH_PROFILE") or DEFAULT_PATH)
+
+
 def load_profile(path=None):
-    path = Path(path or os.environ.get("ROLEMATCH_PROFILE") or DEFAULT_PATH)
+    path = Path(path or profile_path())
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8-sig"))
+        text = path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
-        raise ProfileError("No CV profile found. Copy profile.example.toml to private/profile.toml") from None
+        raise ProfileError("There is no CV profile yet. Write one on the Profile page") from None
     except (OSError, UnicodeDecodeError):
         raise ProfileError("The CV profile could not be read") from None
-    except tomllib.TOMLDecodeError:
-        raise ProfileError("The CV profile is not valid TOML") from None
+    return read_profile(text, path)
+
+
+def read_profile(text, path=None):
+    """The profile in this text. Without a path it is something typed in, not yet saved."""
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise ProfileError(f"The CV profile is not written in the right form: {where_in(error)}") from None
     if is_example(path, data, "profile.example.toml"):
         raise ProfileError("The CV profile still describes the invented example person. "
-                           f"Open {path} in a text editor, describe your own CV, save it and refresh this page")
+                           "Describe yourself on the Profile page")
     try:
         return Profile(**data)
     except ValidationError as error:
         problems = "; ".join(_describe(e) for e in error.errors())
         raise ProfileError(f"The CV profile has a problem. {problems}") from None
+
+
+def where_in(error):
+    """Python says which line is wrong, but may quote it. Only the place is kept."""
+    found = re.search(r"\(at (line \d+, column \d+|end of document)\)", str(error))
+    return f"look at {found[1]}" if found else "check the quotes and brackets"
 
 
 def _describe(error):

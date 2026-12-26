@@ -69,4 +69,4 @@ def fetch(client, known=None, sleep=time.sleep):
     return total
 
 
-SOURCE = Source("jobicy", "Jobicy", "https://jobicy.com", timedelta(hours=1), fetch)
+SOURCE = Source("jobicy", "Jobicy", "https://jobicy.com", timedelta(hours=6), fetch)

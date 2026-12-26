@@ -99,5 +99,5 @@ def titles_of(page):
 def test_matches_without_a_profile_say_what_to_do(api, monkeypatch, tmp_path):
     monkeypatch.setenv("ROLEMATCH_PROFILE", str(tmp_path / "none.toml"))
     response = api.get("/api/matches")
-    assert response.status_code == 503 and "profile.example.toml" in response.json()["detail"]
+    assert response.status_code == 503 and "Profile page" in response.json()["detail"]
     assert api.get("/api/jobs").status_code == 200
