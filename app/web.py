@@ -12,7 +12,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 
-from . import applications, present, second_step
+from . import applications, gemini, present, second_step
 from .auth import (COOKIE, SESSION_SECONDS, THIS_COMPUTER, api_key, cookie_settings, new_session, require_session, same,
                    session_is_valid)
 from .cv import CVError, load_cv
@@ -243,7 +243,7 @@ def draft_page(request: Request, job_id: int, db: Db):
         draft = write_draft(job, load_profile(), load_cv())
     except (ProfileError, CVError) as error:
         problem = str(error)
-    return page(request, "draft.html", job=job, draft=draft, problem=problem, how=for_job(job))
+    return page(request, "draft.html", job=job, draft=draft, problem=problem, how=for_job(job), can_write=bool(gemini.key()))
 
 
 @private.get("/jobs/{job_id:int}")

@@ -23,7 +23,7 @@ def settings(env):
     data = Path(volume or env.get("ROLEMATCH_DATA") or "/data")
     wanted = {"DATABASE_URL": f"sqlite:///{data / 'rolematch.db'}", "ROLEMATCH_PROFILE": str(data / "profile.toml"),
               "ROLEMATCH_CV": str(data / "cv.toml"), "ROLEMATCH_ANSWERS": str(data / "answers.toml"),
-              "ROLEMATCH_GMAIL": str(data / "gmail.json"), "ROLEMATCH_CVS": str(data / "cvs"),
+              "ROLEMATCH_GMAIL": str(data / "gmail.json"), "ROLEMATCH_GEMINI": str(data / "gemini.json"), "ROLEMATCH_CVS": str(data / "cvs"),
               "ROLEMATCH_SIGN_IN": str(data / "sign_in.json")}
     return {name: value for name, value in wanted.items() if not env.get(name)}
 

@@ -62,6 +62,25 @@
   </form>
 </section>
 
+<section class="details" aria-labelledby="gemini-title">
+  <h2 id="gemini-title">Writing with Gemini <small>optional, for letters written around each employer</small></h2>
+  {% if trouble.gemini %}<p class="notice problem" role="alert">{{ trouble.gemini }}.</p>
+  {% elif saved == "gemini" and has_gemini %}<p class="notice" role="status"><strong>Added.</strong> Open a draft and choose Write it for them.</p>
+  {% elif saved == "no_gemini" %}<p class="notice" role="status"><strong>Removed.</strong> Drafts are the plain version again.</p>{% endif %}
+  {% if has_gemini %}
+  <p class="now-set">Your key is saved. It is used only when you press <b>Write it for them</b>.</p>
+  <form method="post" action="/gemini/remove"><p class="actions"><button class="plain">Remove the key</button></p></form>
+  {% else %}
+  <p class="now-set">Gemini reads the advert, the employer's website and your facts for letters, then writes the email and the cover letter. You still approve every word.</p>
+  <p class="now-set"><b>Good to know:</b> on Google's free plan, what is sent may be used to improve its products. Your roles, skills and facts are sent. Your name, email address and phone number are not.</p>
+  <form method="post" action="/gemini">
+    <label for="gemini_key">Your key, made for free in <a href="{{ gemini_keys }}" target="_blank" rel="noopener noreferrer">Google AI Studio</a></label>
+    <input id="gemini_key" type="password" name="key" autocomplete="off" spellcheck="false" required>
+    <p class="actions"><button>Add the key</button></p>
+  </form>
+  {% endif %}
+</section>
+
 {% for box in boxes %}
 <section class="details" aria-labelledby="{{ box.name }}-title">
   <h2 id="{{ box.name }}-title">{{ box.title }} <small>{{ box.for }}</small></h2>

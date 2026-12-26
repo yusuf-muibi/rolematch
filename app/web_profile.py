@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
 from fastapi.responses import RedirectResponse
 
-from . import applications, backup, gmail, second_step
+from . import applications, backup, gemini, gmail, second_step
 from .answers import AnswersError, answers_path, load_answers, read_answers
 from .auth import cookie_settings, require_session
 from .cv import CVError, cv_path, load_cv, read_cv
@@ -52,7 +52,7 @@ def show(request, status=200, saved="", typed=None, refused=None, trouble=None, 
               "saved": name == saved} for name, part in PARTS.items()]
     return page(request, "profile.html", status, boxes=boxes, trouble=trouble or {}, saved=saved, new_secret=new_secret,
                 secret_link=second_step.link(new_secret), second=bool(second_step.settings().get("secret")), can_bring_in=backup.database_file() is not None, gmail=gmail.address(),
-                morning=bool(gmail.settings().get("morning")), has_client=bool(gmail.settings().get("client_id")), back_to=gmail.redirect_for(request.url), cvs=cvs(), any_role=ANY, roles=list(ROLES), skills=sorted(SKILLS, key=str.lower))
+                morning=bool(gmail.settings().get("morning")), has_client=bool(gmail.settings().get("client_id")), back_to=gmail.redirect_for(request.url), cvs=cvs(), has_gemini=bool(gemini.key()), gemini_keys=gemini.KEYS, any_role=ANY, roles=list(ROLES), skills=sorted(SKILLS, key=str.lower))
 
 
 @router.get("/profile")
@@ -117,6 +117,21 @@ def choose_morning(on: Annotated[str, Form()] = ""):
 def disconnect():
     gmail.disconnect()
     return back("disconnected")
+
+
+@router.post("/gemini")
+def add_gemini(request: Request, key: Annotated[str, Form(max_length=500)] = ""):
+    try:
+        gemini.add_key(key)
+    except gemini.GeminiError as error:
+        return show(request, 422, trouble={"gemini": str(error)})
+    return back("gemini")
+
+
+@router.post("/gemini/remove")
+def drop_gemini():
+    gemini.remove_key()
+    return back("no_gemini")
 
 
 @router.post("/cv")

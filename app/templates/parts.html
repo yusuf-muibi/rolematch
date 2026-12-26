@@ -25,6 +25,19 @@
   </div>
 {% endmacro %}
 
+{# Off until the user adds a key. It replaces what is on the page, so it says so. #}
+{% macro write_box(job, can_write) %}
+  {% set them = job.company or "this employer" %}
+  {% if can_write %}
+  <form class="write" method="post" action="/jobs/{{ job.id }}/write">
+    <p>Gemini can write this around {{ them }}, from the advert, their website and your facts. It takes up to a minute and replaces the text below.</p>
+    <button class="plain">Write it for them</button>
+  </form>
+  {% else %}
+  <p class="write">This is the plain version. <a href="/profile#gemini-title">Add a free Gemini key</a> and rolematch can write it around {{ them }}.</p>
+  {% endif %}
+{% endmacro %}
+
 {# How this employer wants to be answered, with the advert's own words to check it against. #}
 {% macro how_facts(how) %}
   <dl class="parts">

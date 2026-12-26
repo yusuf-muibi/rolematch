@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "parts.html" import how_facts, text_fields %}
+{% from "parts.html" import how_facts, text_fields, write_box %}
 {% set place = "applications" %}
 {% block title %}Application for {{ job.title }}, rolematch{% endblock %}
 {% block script %}{% if a.status != "draft" %}<script src="{{ copy_script }}" defer></script>{% endif %}{% endblock %}
@@ -75,7 +75,12 @@
 {% endif %}
 
 {% if a.status == "draft" %}
-<p>Edit the text, then approve it. rolematch never sends anything: once approved, you send it yourself.</p>
+<p class="lead">Edit the text, then approve it. It leaves only when you press send on what you approved.</p>
+{% if written %}
+<section class="notice" aria-labelledby="written"><h2 id="written">New words, not saved yet</h2>
+  <ul class="checks">{% for check in written %}<li>{{ check }}</li>{% endfor %}</ul></section>
+{% endif %}
+{{ write_box(job, can_write) }}
 <form class="draft" method="post" action="/applications/{{ a.id }}/text">
   <input type="hidden" name="version" value="{{ a.version }}">
   {{ text_fields(text) }}

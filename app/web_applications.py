@@ -6,16 +6,17 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
-from . import applications, gmail, inbox, outbox, present
+from . import applications, gemini, gmail, inbox, outbox, present, writer
 from .answers import AnswersError, load_answers
 from .applications import ApplicationError, Conflict
 from .attachments import cv_for
 from .auth import require_session
 from .cv import CVError, load_cv
 from .db import Db, utcnow
-from .draft import write_follow_up
+from .draft import write_draft, write_follow_up
 from .how_to_apply import for_job
 from .models import Application, Reply, SourceState
+from .profile import ProfileError, load_profile
 from .web import STATUS_NAMES, ago, find, page, templates
 
 EVENT_NAMES = {**STATUS_NAMES, "draft": "Saved as a draft", "applied": "Sent, waiting for an answer",
@@ -65,7 +66,7 @@ def load(db, application_id):
     return db.get(Application, application_id) if 0 < application_id < 2**31 else None
 
 
-def show(request, a, status=200, problem="", text=None, unsaved=None):
+def show(request, a, status=200, problem="", text=None, unsaved=None, written=None):
     now, today = utcnow(), applications.today()
     due, reminder = applications.is_due(a, today), None
     answers_new = [r for r in a.replies if r.state == "new"]
@@ -79,6 +80,7 @@ def show(request, a, status=200, problem="", text=None, unsaved=None):
                 known=[r for r in a.replies if r.state == "done" and r.kind != "unrelated"],
                 cv=cv_for(a.job.role), stuck=applications.is_stuck(a),
                 answers=my_answers() if a.status == "approved" and how.way != "email" else [], text=text or a, unsaved=unsaved, problem=problem,
+                written=written, can_write=bool(gemini.key()),
                 due=due, reminder=reminder, today=today, steps=applications.next_steps(a),
                 waiting=a.status in applications.WAITING,
                 ended=a.job.expires_at is not None and a.job.expires_at <= now)
@@ -143,8 +145,33 @@ def save_new(request: Request, job_id: int, db: Db, text: Texts, approve: Text =
     except Conflict as error:
         return show(request, applications.for_job(db, job_id), 409, str(error), unsaved=text)
     except ApplicationError as error:
-        return page(request, "draft.html", 422, job=job, draft={**text, "checks": [str(error)]}, problem="", how=for_job(job))
+        return page(request, "draft.html", 422, job=job, draft={**text, "checks": [str(error)]}, problem="", how=for_job(job), can_write=bool(gemini.key()))
     return RedirectResponse(f"/applications/{a.id}", 303)
+
+
+@router.post("/jobs/{job_id:int}/write")
+def write_with_gemini(request: Request, job_id: int, db: Db):
+    """Shows new words to read and change. Nothing is saved until the user presses save."""
+    job, a = find(db, job_id), applications.for_job(db, job_id)
+    if job is None:
+        return page(request, "missing.html", 404)
+    if a and a.status != "draft":
+        return RedirectResponse(f"/applications/{a.id}", 303)
+    draft, problem = None, ""
+    try:
+        profile, cv = load_profile(), load_cv()
+        try:
+            draft = writer.write(job, profile, cv)
+        except gemini.GeminiError as error:
+            problem, draft = f"{error}.", None if a else write_draft(job, profile, cv)
+    except (ProfileError, CVError) as error:
+        problem = f"{error}."
+    if a:
+        text = draft and {"send_to": a.send_to or draft.send_to, "copy_to": a.copy_to or draft.copy_to, "email": draft.email, "cover_letter": draft.cover_letter,
+                          "subject": draft.subject if for_job(job).subject else a.subject}
+        return show(request, a, 502 if problem else 200, problem, text=text, written=draft.checks if draft else None)
+    return page(request, "draft.html", 502 if problem else 200, job=job, draft=draft, problem="" if draft else problem.rstrip("."),
+                trouble=problem if draft else "", how=for_job(job), can_write=bool(gemini.key()))
 
 
 @router.post("/applications/{application_id:int}/text")

@@ -64,6 +64,7 @@ The cookie needs HTTPS away from your own computer, which Railway provides.
 * Shows the matches in a private web dashboard with search and filters, for a computer or a phone, in light or dark.
 * Reads how each advert wants to be answered: which address, which subject line and what to attach, or which website.
 * Drafts an email and a cover letter for a job, using only facts you wrote down yourself, addressed the way the advert asks.
+* Can have Gemini write that email and letter around one employer, from the advert, their own website and your facts, then checks what it wrote.
 * Keeps your answers to the questions that forms repeat, ready to paste.
 * Sends an approved application from your own Gmail when you press the button, with the CV for that kind of role attached.
 * Finds the answers in your Gmail, says what each one looks like and asks you to confirm before anything changes.
@@ -116,11 +117,22 @@ This example uses an invented advert and the invented person in `profile.example
 
 You keep a short list of true facts in `private/cv.toml`, such as "Built a payments API in Python". For each job, rolematch picks up to four that best show what the advert asks for and places them in a plain email and cover letter.
 
-* Your facts are repeated as you wrote them. No AI is used, so nothing can be invented.
+* Your facts are repeated as you wrote them. No AI is used for this version, so nothing can be invented.
 * A skill you are still learning is called learning. A gap is never claimed, and is listed beside the draft so you can decide what to say.
 * You can edit the text in the page, then save it as a draft or approve it. Nothing is sent.
 
 `cv.example.toml` shows the format with an invented person.
+
+### Written around the employer
+
+The plain version is correct but reads like a form. Add a free key from [Google AI Studio](https://aistudio.google.com/apikey) on the Profile page, and every draft gets a button, **Write it for them**:
+
+1. The employer's website is found from the address or link in the advert, and its first page and its About page are read. Only public https sites are read, their `robots.txt` is followed, and shared job sites and free email addresses are skipped. Without a site, the advert alone is used.
+2. Gemini gets the advert, those words and your facts, skills, years and degrees. It does not get your name or contact details, which are added afterwards. Google may use what is sent on its free plan to improve its products.
+3. Plain rules compare the answer with what Gemini was given. Numbers, skills, names and addresses found in none of it are sent back once to be corrected. What is left is listed beside the draft, with everything the text says about the employer.
+4. You read it, change it and save it. Nothing is saved or sent by itself.
+
+These rules catch invented details, not every wrong impression, so read each sentence as your own. If Gemini is busy or refuses, you keep the plain version. `ROLEMATCH_GEMINI_MODEL` chooses another model.
 
 ## How an advert is answered
 
@@ -241,7 +253,8 @@ Tests use invented adverts and never contact the sites. They run on SQLite by de
 * The location rules read English phrases. When unsure they say `check`, not `open`.
 * Changing a rule about roles or location affects new jobs only. Jobs already stored keep their mark, except that `alembic upgrade head` moves stored data scientist jobs to their own role. Changes to scoring apply to every job at once.
 * The first page after a restart is slow with many jobs, because every advert is read again. With 1,500 long invented adverts it took about 6 seconds, then about 0.1.
-* Drafts are plain and follow one pattern. Add a line about why you want that job before you send one.
+* Without a Gemini key, drafts are plain and follow one pattern. Add a line about why you want that job before you send one.
+* Writing with Gemini has been tested against a pretend Gemini and pretend websites, not yet with a real key.
 * The job sites are read only while rolematch runs. A site that refuses or breaks is left alone for its full gap. When your computer had no internet, it tries again after 10 minutes.
 * Running by itself on your own computer is made for Windows.
 * `start.py` opens the dashboard on this computer only. To open it on your phone, put it on a server.
@@ -252,7 +265,7 @@ Tests use invented adverts and never contact the sites. They run on SQLite by de
 
 ## Privacy
 
-CVs, contact details and API keys stay out of this repository. Your profile lives in `private/`, which git ignores, or on the volume of your own server. It holds only roles, years, skills and degree, and a file with anything else in it is refused. The facts for drafts, with your name and contact details, live beside it in `private/cv.toml`, with your CVs in `private/cvs` and the Gmail token in `private/gmail.json`. Scores are worked out when asked for and never stored.
+CVs, contact details and API keys stay out of this repository. Your profile lives in `private/`, which git ignores, or on the volume of your own server. It holds only roles, years, skills and degree, and a file with anything else in it is refused. The facts for drafts, with your name and contact details, live beside it in `private/cv.toml`, with your CVs in `private/cvs`, the Gmail token in `private/gmail.json` and the Gemini key, if you add one, in `private/gemini.json`. Scores are worked out when asked for and never stored.
 
 Applications you save are stored in your own database, with the name and contact details written in them. Choose a database only you can open.
 
