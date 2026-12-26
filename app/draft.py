@@ -17,7 +17,7 @@ MOST_FACTS = 4  # more than this reads like a list, not a letter
 FIELDS = {"backend_engineer": "backend engineering", "ai_engineer": "AI engineering",
           "data_scientist": "data science",
           "data_analyst": "data analysis", "business_analyst": "business analysis",
-          "project_manager": "project management"}
+          "project_manager": "project management", "frontend_engineer": "front end development"}
 
 
 class Draft(BaseModel):

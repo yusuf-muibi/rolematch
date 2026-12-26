@@ -15,6 +15,7 @@ from .match import Match, rank, score
 from .models import Application, Job, SourceState
 from .profile import Profile, ProfileError, load_profile
 from .queries import job_filters, open_jobs
+from .roles import ROLES
 from .sources import SOURCES
 
 app = FastAPI(title="rolematch", docs_url=None, redoc_url=None, openapi_url=None)
@@ -22,8 +23,7 @@ app.mount("/static", StaticFiles(directory=web.HERE / "static"))
 app.include_router(web.router)
 app.include_router(web_applications.router)
 
-Role = Literal["backend_engineer", "ai_engineer", "data_scientist", "data_analyst", 
-               "business_analyst", "project_manager"]
+Role = Literal[tuple(ROLES)]
 Reach = Literal["nigeria", "open", "check", "closed", "relocation"]
 Status = Literal["draft", "approved", "applied", "interview", "offer", "rejected", "withdrawn"]
 
@@ -116,7 +116,7 @@ def list_jobs(db: Db, role: Role | None = None,
               include_expired: bool = False,
               limit: Annotated[int, Query(ge=1, le=100)] = 25,
               offset: Annotated[int, Query(ge=0, le=100_000)] = 0) -> JobPage:
-    filters = dict(role=role, reach=reach, q=q, include_expired=include_expired)
+    filters = dict(roles=[role] if role else None, reach=reach, q=q, include_expired=include_expired)
     now = utcnow()
     total = db.scalar(select(func.count()).select_from(Job).where(*job_filters(now, **filters)))
     jobs = db.scalars(open_jobs(now, **filters).limit(limit).offset(offset))
@@ -193,8 +193,8 @@ def list_matches(db: Db, profile: Annotated[Profile, Depends(get_profile)],
                  limit: Annotated[int, Query(ge=1, le=100)] = 25,
                  offset: Annotated[int, Query(ge=0, le=100_000)] = 0) -> MatchPage:
     """Best fit first. Scores are worked out here, so they always follow the latest profile."""
-    ranked = [(job, match) for job, match in rank(db.scalars(open_jobs(utcnow(), role=role, reach=reach)), profile)
-              if match.score >= min_score]
+    jobs = db.scalars(open_jobs(utcnow(), roles=[role] if role else profile.wants, reach=reach))
+    ranked = [(job, match) for job, match in rank(jobs, profile) if match.score >= min_score]
     return MatchPage(total=len(ranked), jobs=[ScoredJob(**as_dict(job), match=match)
                                               for job, match in ranked[offset:offset + limit]])
 

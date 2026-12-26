@@ -4,7 +4,9 @@
 
 degree = "bachelor"  # none, diploma, bachelor, master or doctorate
 
-# Roles you want, best liked first, with your years of experience in each.
+# Roles you want, best liked first, with your years of experience in each. The names to choose from are:
+# backend_engineer (full stack too), frontend_engineer (web developers too), ai_engineer, data_scientist,
+# data_analyst, business_analyst and project_manager. Jobs in the other roles stay out of your list.
 [[roles]]
 name = "backend_engineer"
 years = 3

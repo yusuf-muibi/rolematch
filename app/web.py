@@ -30,8 +30,9 @@ THEMES = {"auto": "Auto", "light": "Light", "dark": "Dark"}  # auto follows the 
 ROLE_NAMES = {
     "backend_engineer": "Backend engineer", "ai_engineer": "AI engineer",
     "data_scientist": "Data scientist", "data_analyst": "Data analyst", "business_analyst": "Business analyst",
-    "project_manager": "Project manager",
+    "project_manager": "Project manager", "frontend_engineer": "Front end developer",
 }
+ANY_ROLE = "any"  # without a choice, only the roles in the profile are shown
 REACH_NAMES = {
     "nigeria": "In Nigeria", "open": "Remote, open to Nigeria", "check": "Remote, check first",
     "relocation": "On site abroad", "closed": "Closed to Nigeria",
@@ -163,14 +164,18 @@ def number(value, low, high):
 def dashboard(request: Request, db: Db, role: str = "", reach: str = "", q: str = "",
               min_score: str = "", page_number: str = ""):
     # Links get edited and shortened by hand, so a filter that makes no sense is ignored, not refused.
-    chosen = {"q": q.strip()[:100], "role": role if role in ROLE_NAMES else "",
+    chosen = {"q": q.strip()[:100], "role": role if role in ROLE_NAMES or role == ANY_ROLE else "",
               "reach": reach if reach in REACH_NAMES else "", "min_score": number(min_score, 0, 100)}
     now, today = utcnow(), applications.today()
     profile, problem = my_profile()
-    jobs = db.scalars(open_jobs(now, role=chosen["role"] or None, reach=[chosen["reach"]] if chosen["reach"] else None,
-                                q=chosen["q"]))
+    jobs = db.scalars(open_jobs(now, roles=[chosen["role"]] if chosen["role"] in ROLE_NAMES else None,
+                                reach=[chosen["reach"]] if chosen["reach"] else None, q=chosen["q"]))
+    others = 0  # jobs that fit the filters, but in roles this person did not ask for
     if profile:
         found = [(job, match) for job, match in rank(jobs, profile) if match.score >= chosen["min_score"]]
+        if not chosen["role"]:
+            fitting, found = len(found), [pair for pair in found if pair[0].role in profile.wants]
+            others = fitting - len(found)
     else:
         chosen["min_score"] = 0
         found = [(job, None) for job in jobs]
@@ -198,6 +203,7 @@ def dashboard(request: Request, db: Db, role: str = "", reach: str = "", q: str 
                 due=db.scalars(applications.listed(due_on=today)).all(),
                 closing=lambda job: present.closing(job.expires_at, today),
                 chosen=chosen, filtered=bool(kept), problem=problem, visits=visits, current=current, pages=pages,
+                others=others, others_link="/?" + urlencode({**kept, "role": ANY_ROLE}), any_role=ANY_ROLE,
                 profile=profile, who=my_name() if profile else "", wanted=present.wanted_most(found),
                 page_links=present.page_links(current, pages, link, found, PER_PAGE) if pages > 1 else [],
                 newer=link(current - 1) if current > 1 else "", older=link(current + 1) if current < pages else "")

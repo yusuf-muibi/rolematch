@@ -27,7 +27,8 @@
 <div class="title">
   <h1>{% if problem %}Open jobs{% else %}Your matches{% endif %}</h1>
   <p class="count">{{ total }} {{ "job" if total == 1 else "jobs" }}, {{ "newest" if problem else "best fit" }} first
-  {%- if filtered %}. <a href="/">Clear filters</a>{% endif %}</p>
+  {%- if filtered %}. <a href="/">Clear filters</a>{% endif %}
+  {%- if others and total %}. <a href="{{ others_link }}">{{ others }} more in other roles</a>{% endif %}</p>
 </div>
 
 <form class="filters{% if problem %} unscored{% endif %}" method="get" action="/">
@@ -35,10 +36,23 @@
     <input type="search" name="q" value="{{ chosen.q }}" maxlength="100" placeholder="Title or company"></label>
   <label><span>Role</span>
     <select name="role">
-      <option value="">All roles</option>
-      {% for value, name in role_names.items() %}
-      <option value="{{ value }}"{% if chosen.role == value %} selected{% endif %}>{{ name }}</option>
+      {% macro choice(value, name) %}<option value="{{ value }}"{% if chosen.role == value %} selected{% endif %}>{{ name }}</option>{% endmacro %}
+      {% if profile %}
+      {{ choice("", "Your roles") }}
+      {{ choice(any_role, "Every role") }}
+      {% for value in profile.wants %}{{ choice(value, role_names[value]) }}
       {% endfor %}
+      {% if role_names | length > profile.wants | length %}
+      <optgroup label="Not on your list">
+        {% for value, name in role_names.items() if value not in profile.wants %}{{ choice(value, name) }}
+        {% endfor %}
+      </optgroup>
+      {% endif %}
+      {% else %}
+      {{ choice("", "All roles") }}
+      {% for value, name in role_names.items() %}{{ choice(value, name) }}
+      {% endfor %}
+      {% endif %}
     </select></label>
   <label><span>Where</span>
     <select name="reach">
@@ -103,7 +117,9 @@
   </ol>
 </section>
 {% else %}
-{% if filtered %}
+{% if others %}
+<p class="empty">No open job {{ "in your roles fits these filters" if filtered else "is in your roles yet" }}. <a href="{{ others_link }}">Show {{ others }} in other roles</a></p>
+{% elif filtered %}
 <p class="empty">No open job fits these filters. <a href="/">Show all jobs</a></p>
 {% else %}
 <p class="empty">No open jobs yet. Reading the job sites takes a few minutes after rolematch starts. Refresh this page to see what was found. The lines below show when each site was last read.</p>
