@@ -5,6 +5,14 @@
 </svg>{% endmacro %}
 
 {% macro text_fields(text, locked=False) %}
+  {% if text.send_to or not locked %}
+  <div class="field"><label for="send_to">Send to</label>
+  <input id="send_to" name="send_to" value="{{ text.send_to }}" autocomplete="off" spellcheck="false"{% if locked %} readonly data-copy="Copy address"{% endif %}></div>
+  {% endif %}
+  {% if text.copy_to %}
+  <div class="field"><label for="copy_to">Copy to</label>
+  <input id="copy_to" name="copy_to" value="{{ text.copy_to }}" autocomplete="off" spellcheck="false"{% if locked %} readonly data-copy="Copy address"{% endif %}></div>
+  {% endif %}
   <div class="field"><label for="subject">Email subject</label>
   <input id="subject" name="subject" value="{{ text.subject }}"{% if locked %} readonly data-copy="Copy subject"{% endif %}></div>
   <div class="pair">
@@ -15,6 +23,20 @@
   <textarea id="cover_letter" name="cover_letter" rows="26"{% if locked %} readonly data-copy="Copy letter"{% endif %}>
 {{ text.cover_letter }}</textarea></div>
   </div>
+{% endmacro %}
+
+{# How this employer wants to be answered, with the advert's own words to check it against. #}
+{% macro how_facts(how) %}
+  <dl class="parts">
+    {% if how.to %}<div><dt>Email</dt> <dd class="long">{{ how.to | join(", ") }}</dd></div>{% endif %}
+    {% if how.copy %}<div><dt>Copy to</dt> <dd class="long">{{ how.copy | join(", ") }}</dd></div>{% endif %}
+    {% if how.subject %}<div><dt>Subject</dt> <dd class="long">{{ how.subject }}</dd></div>{% endif %}
+    {% if how.way == "email" %}<div><dt>Attach</dt> <dd class="long">{{ how.attach | join(", ") }}</dd></div>{% endif %}
+    {% if how.way == "site" %}<div><dt>On</dt> <dd class="long">{{ how.site or "their website" }}</dd></div>{% endif %}
+  </dl>
+  {% for check in how.checks %}<p class="flag">{{ check }}.</p>{% endfor %}
+  {% if how.said %}<details><summary>What the advert says</summary><p class="prose">{{ how.said }}</p></details>
+  {% elif not how.way %}<p class="aim">The advert does not say clearly. Open it to see.</p>{% endif %}
 {% endmacro %}
 
 {% macro where(job) %}<span class="reach {{ job.reach }}">{{ reach_names[job.reach] }}</span>{% endmacro %}

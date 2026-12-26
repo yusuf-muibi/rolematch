@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "parts.html" import text_fields %}
+{% from "parts.html" import how_facts, text_fields %}
 {% set place = "applications" %}
 {% block title %}Application for {{ job.title }}, rolematch{% endblock %}
 {% block script %}{% if a.status != "draft" %}<script src="{{ copy_script }}" defer></script>{% endif %}{% endblock %}
@@ -57,7 +57,30 @@
 <div class="steps">
 <section aria-labelledby="next">
   <h2 id="next">{{ "Or" if a.status == "draft" else "What happened next?" if a.applied_on else "Next step" }}</h2>
-  {% if a.status == "approved" %}<p>Copy the text below, send it yourself with your CV, then record it here.</p>{% endif %}
+  {% if a.status == "approved" %}
+  {% if a.sending_since and not stuck %}<p class="notice"><strong>Being sent.</strong> Refresh this page in a moment.</p>
+  {% elif stuck %}<p class="notice"><strong>It is not certain that this was sent.</strong> Look in your Gmail under Sent. If it is there, choose I sent it. If not, send it again.</p>{% endif %}
+  {% if a.send_to and gmail and cv %}
+  <form class="send" method="post" action="/applications/{{ a.id }}/send">
+    <input type="hidden" name="version" value="{{ a.version }}">
+    <dl class="sheet">
+      <div><dt>From</dt><dd>{{ gmail }}</dd></div>
+      <div><dt>To</dt><dd>{{ a.send_to }}{% if a.copy_to %}, copy to {{ a.copy_to }}{% endif %}</dd></div>
+      <div><dt>Attached</dt><dd>{{ cv.name }}</dd></div>
+    </dl>
+    {% if a.cover_letter %}<label class="tick"><input type="checkbox" name="letter" value="yes"{% if "cover letter" in how.attach %} checked{% endif %}> Attach the cover letter too</label>{% endif %}
+    {% set more = how.attach | reject("in", ["CV", "cover letter"]) | list %}
+    {% if more %}<p class="notice">The advert also asks for {{ more | words }}. rolematch cannot attach those, so <a href="{{ a | mail_link }}">open it in your email</a> if you need them.</p>{% endif %}
+    <p class="actions"><button{% if a.sending_since and not stuck %} disabled{% endif %}>Send from my Gmail</button></p>
+  </form>
+  <h3 class="or">Or send it yourself</h3>
+  {% elif a.send_to and gmail %}<p class="notice"><a href="/profile">Add your CV</a> and you can send this from here.</p>
+  {% elif a.send_to %}<p class="notice"><a href="/profile">Connect your Gmail</a> and you can send this from here.</p>{% endif %}
+  {% if a.send_to %}<p>Open it in your email program, attach {{ how.attach | map("replace", "CV", "your CV") | list | words }}, send it, then record it here.</p>
+  <p class="actions"><a class="button plain" href="{{ a | mail_link }}">Open in my email</a></p>
+  {% elif how.way == "site" %}<p>Apply on {{ how.site or "their website" }} with the text below, then record it here.</p>
+  {% else %}<p>Copy the text below, send it yourself with your CV, then record it here.</p>{% endif %}
+  {% endif %}
   <form method="post" action="/applications/{{ a.id }}/status">
     <input type="hidden" name="version" value="{{ a.version }}">
     {% if a.status == "approved" %}
@@ -65,7 +88,7 @@
     {% endif %}
     <label>Note, if you want one <textarea name="note" maxlength="500" rows="2"></textarea></label>
     <p class="actions">{% for status, label in steps %}
-      <button{% if not (loop.first and a.status == "approved") %} class="plain"{% endif %} name="status" value="{{ status }}">{{ label }}</button>{% endfor %}</p>
+      <button{% if not (loop.first and a.status == "approved" and not (gmail and cv and a.send_to)) %} class="plain"{% endif %} name="status" value="{{ status }}">{{ label }}</button>{% endfor %}</p>
   </form>
 </section>
 
@@ -82,6 +105,17 @@
 </section>
 {% endif %}
 </div>
+
+{% if answers %}
+<section class="draft" aria-labelledby="answers">
+  <h2 id="answers">Your answers for the form</h2>
+  {% for question, answer in answers %}
+  <div class="field"><label for="answer_{{ loop.index }}">{{ question }}</label>
+  {% if "\n" in answer or answer | length > 90 %}<textarea id="answer_{{ loop.index }}" rows="4" readonly data-copy="Copy">
+{{ answer }}</textarea>{% else %}<input id="answer_{{ loop.index }}" value="{{ answer }}" readonly data-copy="Copy">{% endif %}</div>
+  {% endfor %}
+</section>
+{% endif %}
 
 {% if a.status != "draft" %}
 <section class="draft" aria-labelledby="text">
@@ -100,6 +134,8 @@
     {% if job.expires_at %}<div><dt>{{ "Job closed" if ended else "Job closes" }}</dt> <dd class="points">{{ job.expires_at | last_day }}</dd></div>{% endif %}
   </dl>
   <p class="actions"><a class="button plain" href="/jobs/{{ job.id }}">See the job</a></p>
+  {% if a.status in ("draft", "approved") %}<h3>How to apply</h3>
+  {{ how_facts(how) }}{% endif %}
   <h3 id="history">History</h3>
   <ol class="history" aria-labelledby="history">
     {% for e in a.events | reverse %}

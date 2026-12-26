@@ -215,6 +215,10 @@ ul.plain { margin-top: .75rem; display: grid; gap: .375rem; }
 .you .scale .lost { fill: #00000040; }
 .you .actions { margin: 1.5rem 0; display: grid; }
 .flag { margin-top: .75rem; }
+.parts dd.long:last-child { color: var(--on-you); font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+details { margin-top: .75rem; }
+summary { cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+.you .prose { font-size: .9375rem; line-height: 1.55; overflow-wrap: anywhere; }
 .parts { display: grid; }
 .parts div { display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; padding: .75rem 0; border-top: 1px solid var(--you-line); }
 .parts dd:last-child:not(.points) { grid-column: 1 / -1; color: var(--on-you-soft); font-size: .9375rem; }
@@ -243,6 +247,23 @@ section.draft .field { max-width: 46rem; }
 .details .notice { margin: 1rem 0 0; }
 .details textarea { margin-top: 1rem; font: 400 .9375rem/1.6 ui-monospace, Consolas, "Liberation Mono", monospace; tab-size: 2; }
 .details .actions { margin-top: 1rem; }
+
+.details h2 small { display: inline-block; }
+.now-set { margin-top: 1rem; }
+.details label { font-weight: 600; display: block; margin: 1rem 0 .375rem; }
+input[type="file"] { max-width: 100%; padding: .5rem; font: inherit; }
+input[type="file"]::file-selector-button { font: inherit; font-weight: 600; margin-right: .75rem; padding: .375rem .875rem; border: 1px solid var(--edge); border-radius: 3px; background: none; color: inherit; cursor: pointer; }
+.upload { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: end; }
+.files { margin-top: 1rem; }
+.files li { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .625rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.files .link { white-space: nowrap; }
+.setup { list-style: decimal; padding-left: 1.25rem; margin-top: .75rem; display: grid; gap: .5rem; }
+code { font: .9375em ui-monospace, Consolas, "Liberation Mono", monospace; background: var(--tint); padding: .125rem .375rem; overflow-wrap: anywhere; user-select: all; }
+.send .sheet { margin-top: .75rem; }
+.send dd { overflow-wrap: anywhere; }
+.steps .tick { display: flex; gap: .625rem; align-items: center; color: var(--ink); }
+.steps .tick input { width: 1.25rem; height: 1.25rem; margin: 0; min-height: 0; }
+.or { margin-top: 2rem; }
 
 /* Applications */
 .stage { margin-top: 2.5rem; }

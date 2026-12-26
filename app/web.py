@@ -4,7 +4,7 @@ import re
 from datetime import timedelta
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
@@ -17,6 +17,7 @@ from .auth import (COOKIE, SESSION_SECONDS, THIS_COMPUTER, api_key, cookie_setti
 from .cv import CVError, load_cv
 from .db import Db, utcnow
 from .draft import write_draft
+from .how_to_apply import for_job
 from .match import DEGREE, EXPERIENCE, REACH, ROLE, SKILLS, rank, score
 from .models import Application, Job, SourceState
 from .profile import ProfileError, in_words, load_profile
@@ -61,6 +62,13 @@ def day(value):
     return f"{value.day} {value:%b %Y}" if value else ""
 
 
+def mail_link(a):
+    """Opens the user's own email program with everything filled in. Only a CV cannot be attached this way."""
+    parts = {"cc": a.copy_to.replace(" ", ""), "subject": a.subject, "body": a.email.replace("\n", "\r\n")}
+    return f"mailto:{quote(a.send_to.replace(' ', ''), safe='@,')}?" + urlencode(
+        {name: value for name, value in parts.items() if value}, quote_via=quote)
+
+
 def last_day(expires_at):
     """An advert that ends at midnight was last open the day before."""
     return day(expires_at - timedelta(seconds=1)) if expires_at else ""
@@ -82,7 +90,7 @@ def static(name):
 
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.filters.update(day=day, short=lambda at: f"{at.day} {at:%b}", last_day=last_day, local_day=lambda at: day(applications.local(at)),
-                             marks=present.marks, lost=present.lost, words=present.words, in_words=in_words,
+                             marks=present.marks, lost=present.lost, words=present.words, in_words=in_words, mail_link=mail_link,
                              first_up=lambda text: text[:1].upper() + text[1:])
 templates.env.globals.update(role_names=ROLE_NAMES, reach_names=REACH_NAMES, sources=SOURCES, scores=SCORES,
                              status_names=STATUS_NAMES, themes=THEMES, hundred=HUNDRED, style=static("style.css"),
@@ -105,6 +113,8 @@ def here(request):
     """The page to come back to. After a form was refused, its address cannot be opened, so start again."""
     if request.method != "GET":
         return "/"
+    if request.url.path.startswith("/gmail/"):
+        return "/profile"  # those addresses work once
     return request.url.path + (f"?{request.url.query}" if request.url.query else "")
 
 
@@ -227,7 +237,7 @@ def draft_page(request: Request, job_id: int, db: Db):
         draft = write_draft(job, load_profile(), load_cv())
     except (ProfileError, CVError) as error:
         problem = str(error)
-    return page(request, "draft.html", job=job, draft=draft, problem=problem)
+    return page(request, "draft.html", job=job, draft=draft, problem=problem, how=for_job(job))
 
 
 @private.get("/jobs/{job_id:int}")
@@ -238,7 +248,7 @@ def job_page(request: Request, job_id: int, db: Db):
     profile, problem = my_profile()
     ended = job.expires_at is not None and job.expires_at <= utcnow()
     return page(request, "job.html", job=job, match=score(job, profile) if profile else None,
-                problem=problem, ended=ended, application=applications.for_job(db, job_id),
+                problem=problem, ended=ended, how=for_job(job), application=applications.for_job(db, job_id),
                 closing=present.closing(job.expires_at, applications.today()))
 
 

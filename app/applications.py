@@ -1,5 +1,5 @@
-"""Applications the user is preparing or has sent. rolematch never sends one: it keeps the text the user
-approved, records what the user says happened, and says when to follow up."""
+"""Applications the user is preparing or has sent. One is sent only when it was approved and the user presses send.
+This keeps the text the user approved, records what happened, and says when to follow up."""
 import os
 import re
 from contextlib import contextmanager
@@ -12,11 +12,14 @@ from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.exc import StaleDataError
 
 from .db import utcnow
+from .how_to_apply import ADDRESS
 from .models import Application, ApplicationEvent
 
 FOLLOW_UP_AFTER = timedelta(days=7)
 FURTHEST = timedelta(days=366)
-LONGEST = {"subject": 600, "email": 10_000, "cover_letter": 20_000, "note": 500}
+GIVE_UP = timedelta(minutes=3)  # a send that takes longer than this has failed somewhere
+LONGEST = {"send_to": 600, "copy_to": 600, "subject": 600, "email": 10_000, "cover_letter": 20_000, "note": 500}
+MOST_ADDRESSES = 5
 WAITING = ("applied", "interview")  # someone else has to answer, so a follow up makes sense
 
 # Where each status can go, and the words on the button. The only way to "applied" is through "approved".
@@ -73,9 +76,50 @@ def _clean(name, value, required=False):
     return value
 
 
-def _texts(subject, email, cover_letter):
-    return {"subject": _clean("subject", subject, required=True), "email": _clean("email", email, required=True),
+def _addresses(name, value):
+    """One or more addresses, tidied to "a@example.com, b@example.com". Nothing else can get in, such as a line break."""
+    found = [a for a in re.split(r"[\s,;]+", _clean(name, value)) if a]
+    wrong = next((a for a in found if not ADDRESS.fullmatch(a)), None)
+    if wrong:
+        raise ApplicationError(f"{wrong[:80]} is not an email address.")
+    if len(found) > MOST_ADDRESSES:
+        raise ApplicationError(f"That is more than {MOST_ADDRESSES} addresses.")
+    return ", ".join(dict.fromkeys(a.lower() for a in found))
+
+
+def _texts(subject, email, cover_letter, send_to="", copy_to=""):
+    return {"send_to": _addresses("send_to", send_to), "copy_to": _addresses("copy_to", copy_to), "subject": _clean("subject", subject, required=True), "email": _clean("email", email, required=True),
             "cover_letter": _clean("cover_letter", cover_letter)}
+
+
+def is_stuck(application):
+    """A send that began but never finished, long enough ago that it is not still busy."""
+    return bool(application.sending_since and application.sending_since < utcnow() - GIVE_UP)
+
+
+def begin_sending(db, application, version):
+    """Say "being sent" and save that first. A second click, or another tab, then finds it taken and stops."""
+    with _saving(db, application, version):
+        if application.status != "approved":
+            raise ApplicationError("Only an approved application can be sent.")
+        if application.sending_since and not is_stuck(application):
+            raise ApplicationError("This is already being sent. Wait a few minutes before you try again.")
+        if not application.send_to:
+            raise ApplicationError("There is no address to send it to.")
+        application.sending_since = application.updated_at = utcnow()
+
+
+def not_sent(db, application, version):
+    """It certainly did not go, so it can be tried again."""
+    with _saving(db, application, version):
+        application.sending_since, application.updated_at = None, utcnow()
+
+
+def sent(db, application, version, thread, reference):
+    with _saving(db, application, version):
+        application.sending_since = None
+        application.gmail_thread, application.gmail_reference = thread, reference
+        _move(application, "applied", utcnow(), "From your Gmail", today())
 
 
 def _record(application, kind, now, note=""):
@@ -105,9 +149,9 @@ def for_job(db, job_id):
     return db.scalar(select(Application).where(Application.job_id == job_id))
 
 
-def create(db, job, *, subject, email, cover_letter, approve=False):
+def create(db, job, *, subject, email, cover_letter, send_to="", copy_to="", approve=False):
     """Save the draft for a job. Each job has at most one application."""
-    texts, now, job_id = _texts(subject, email, cover_letter), utcnow(), job.id
+    texts, now, job_id = _texts(subject, email, cover_letter, send_to, copy_to), utcnow(), job.id
     application = Application(job_id=job_id, status="draft", created_at=now, updated_at=now, **texts)
     _record(application, "draft", now)
     if approve:
@@ -125,13 +169,13 @@ def create(db, job, *, subject, email, cover_letter, approve=False):
     return application
 
 
-def edit(db, application, version, *, subject, email, cover_letter, approve=False):
+def edit(db, application, version, *, subject, email, cover_letter, send_to="", copy_to="", approve=False):
     """Change the text. Only a draft can change, so approved words stay exactly as approved."""
     with _saving(db, application, version):
         if application.status != "draft":
             raise ApplicationError("Only a draft can be changed.")
         now = utcnow()
-        for name, value in _texts(subject, email, cover_letter).items():
+        for name, value in _texts(subject, email, cover_letter, send_to, copy_to).items():
             setattr(application, name, value)
         application.updated_at = now
         if approve:
@@ -160,6 +204,7 @@ def move(db, application, version, status, *, note="", on=None):
             raise ApplicationError("That step does not follow from where this application is now.")
         on = on or today()
         now = utcnow()
+        application.sending_since = None  # the user knows better whether it went
         if status == "applied" and application.applied_on is None:
             if on > today():
                 raise ApplicationError("The day you sent it cannot be in the future.")

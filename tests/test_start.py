@@ -150,7 +150,7 @@ def new_copy(folder):
     folder.mkdir()
     for name in ("app", "migrations"):
         shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
-    for name in ("start.py", "alembic.ini", "requirements.txt", "profile.example.toml", "cv.example.toml"):
+    for name in ("start.py", "alembic.ini", "requirements.txt", "profile.example.toml", "cv.example.toml", "answers.example.toml"):
         shutil.copy(ROOT / name, folder)
     return folder
 
