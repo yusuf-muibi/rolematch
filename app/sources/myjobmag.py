@@ -137,4 +137,4 @@ def fetch(client, known, sleep=time.sleep):
     return batch
 
 
-SOURCE = Source("myjobmag", "MyJobMag", HOME, timedelta(hours=6), fetch)
+SOURCE = Source("myjobmag", "MyJobMag", HOME, timedelta(hours=6), fetch, tells_how=True)

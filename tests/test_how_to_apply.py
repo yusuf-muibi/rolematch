@@ -1,13 +1,17 @@
 """How an advert wants to be answered. The adverts are invented, in the wording real ones use."""
 import re
+from dataclasses import replace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from sqlalchemy.orm import Session
 
 from app import applications as tracker
+from app.collect import save
+from app.db import utcnow
 from app.how_to_apply import how_to_apply, section_in
 from app.models import Job
+from app.sources import SOURCES
 from app.sources.myjobmag import parse_advert
 from tests.test_collect import raw
 from tests.test_sources import advert_page
@@ -32,6 +36,13 @@ def read(words, title="Web Developer", name="Ada Example"):
      "Web Developer"),
     ("Send your CV to a@example.com, quoting “Backend/Lagos” in the subject line", ("a@example.com",), (), "Backend/Lagos"),
     ("Qualified candidates should send their CV to: recruitment@example.com", ("recruitment@example.com",), (), ""),
+    # Typed in a hurry, as real ones are.
+    ("Kindly send your CV to jobs@example.org with the postion sitle as subject line", ("jobs@example.org",), (), "Web Developer"),
+    ("Send your CV to jobs@example.org using the Job Tittle as the subject of the mail", ("jobs@example.org",), (), "Web Developer"),
+    ("Send your CV to jobs@example.org using the relevant position title as the email subject.", ("jobs@example.org",), (), "Web Developer"),
+    # Words that describe a subject are never sent as the subject. Real words in it are kept.
+    ("Send your CV to jobs@example.org with your area of interest as the subject", ("jobs@example.org",), (), "[area of interest]"),
+    ("Send your CV to jobs@example.org using Web Developer Lagos as the subject", ("jobs@example.org",), (), "Web Developer Lagos"),
 ])
 def test_by_email(words, to, copy, subject):
     how = read(words)
@@ -67,6 +78,20 @@ def test_sites_that_send_you_on_from_their_own_page(web, add, engine):  # noqa: 
     add(raw(description="Python"))
     page = web.get(f"/jobs/{number_of(engine)}").text
     assert "<dt>On</dt>" in page and "Jobicy" in page and "does not say clearly" not in page
+
+
+def test_an_advert_stored_before_this_was_read_says_so(web, engine):  # noqa: F811
+    source = replace(SOURCES["myjobmag"], fetch=None)
+    with Session(engine) as session:
+        save(session, source, raw(apply_text=None), "backend_engineer", utcnow())
+        session.commit()
+    page = web.get(f"/jobs/{number_of(engine)}").text
+    assert "has not read yet how this employer" in page and "does not say clearly" not in page and "<dt>On</dt>" not in page
+    with Session(engine) as session:
+        save(session, source, raw(apply_text="Send your CV to jobs@example.com"), "backend_engineer", utcnow())
+        session.commit()
+    page = web.get(f"/jobs/{number_of(engine)}").text
+    assert "jobs@example.com" in page and "has not read yet" not in page
 
 
 def test_warnings():

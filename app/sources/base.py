@@ -49,6 +49,7 @@ class Source:
     homepage: str
     min_interval: timedelta
     fetch: Callable  # (client, known) -> Batch, where known(ids) returns the ids already stored
+    tells_how: bool = False  # its adverts have a part that says how to apply
 
 
 def get(client, url, **params):

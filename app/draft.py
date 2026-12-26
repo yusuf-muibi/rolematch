@@ -3,6 +3,7 @@ every claim is a line from private/cv.toml or private/profile.toml. Nothing is s
 
 Print one with: python -m app.draft JOB_NUMBER"""
 import argparse
+import re
 import sys
 
 from pydantic import BaseModel
@@ -88,6 +89,12 @@ def _years(profile, job):
     return f"I have {in_words(years)} of experience in {FIELDS[job.role]}."
 
 
+def _in_a_sentence(skill):
+    """'Data visualisation' is written small in the middle of a sentence. Names such as Power BI and Hugging Face stay as they are."""
+    ordinary = re.fullmatch(r"[A-Z][a-z]+(?: [a-z]+)+", skill) or skill in ("Budgeting", "Microservices", "Monitoring", "Statistics")
+    return skill[0].lower() + skill[1:] if ordinary else skill
+
+
 def _skills(match):
     """Only what the profile lists, and learning is called learning."""
     known, learning = [], []
@@ -97,9 +104,9 @@ def _skills(match):
             group.append(found.shown_by)
     out = []
     if known:
-        out.append(f"Relevant to your advert, I have worked with {listing(known[:8])}.")
+        out.append(f"Relevant to your advert, I have worked with {listing(map(_in_a_sentence, known[:8]))}.")
     if learning:
-        out.append(f"I am currently learning {listing(learning[:4])}.")
+        out.append(f"I am currently learning {listing(map(_in_a_sentence, learning[:4]))}.")
     return " ".join(out)
 
 
@@ -127,6 +134,8 @@ def write_draft(job, profile, cv):
             checks.append("The advert asks for no special subject, so this one is rolematch's own.")
     elif how.way == "site":
         checks = [f"They take applications on {how.site or 'a website'}, so copy what you need from here."]
+    elif how.unread:
+        checks = []
     else:
         checks = ["The advert does not say clearly how to apply, so open it before you send anything."]
     checks += [f"{check}." for check in how.checks]

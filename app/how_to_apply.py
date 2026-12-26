@@ -3,6 +3,7 @@
 Plain rules, no AI. A wrong address would send a CV to a stranger, so when unsure it says so and shows the advert's words."""
 import re
 from dataclasses import dataclass, replace
+from difflib import get_close_matches
 
 HEADING = re.compile(r"^\W*(?:method|mode) of application\b\W*|^\W*how to apply\b\W*|^\W*application (?:method|process|instructions?|procedure)\b\W*"
                      r"|^\W*to apply\W*$", re.I)
@@ -26,9 +27,10 @@ SUBJECT_RULES = [re.compile(pattern, re.I) for pattern in (
     r"\bsubject(?: line| heading)?(?: of (?:the |your )?(?:e-?mail|mail|message|application))?\s*(?::|should (?:be|read)|must (?:be|read)|as|=)\s*:?\s*([^.\n;]{3,110})",
 )]
 JOB_WORDS = r"(?:job|role|position|vacancy|post)"
-A_TITLE = re.compile(rf"(?:the |your )?(?:desired |preferred )?(?:title of (?:the )?{JOB_WORDS}|{JOB_WORDS}(?: (?:title|name|position|role))?|title)"
+A_TITLE = re.compile(rf"(?:the |your )?(?:(?:relevant|exact|specific|correct|appropriate|respective|desired|preferred) )?(?:title of (?:the )?{JOB_WORDS}|{JOB_WORDS}(?: (?:title|name|position|role))?|title)"
                      r"(?: (?:you are |you['’]re |being |to be )?(?:applied|applying) for| of interest)?", re.I)
 A_NAME = re.compile(r"(?:the |your )?(?:applicant['’]?s? |candidate['’]?s? )?(?:full |first and last )?names?(?: in full)?", re.I)
+TITLE_WORDS = ("position", "title", "role", "vacancy", "name", "applied", "applying", "desired", "preferred", "relevant")
 A_BLANK = re.compile(r"[\[(<{]\s*([^\[\](){}<>]{2,60}?)\s*[\])>}]")
 BETWEEN = re.compile(r"(\s+[-–—|/:,]\s+|\s*[|/]\s*|\s+and\s+)", re.I)
 
@@ -54,6 +56,7 @@ class HowTo:
     site: str = ""
     said: str = ""  # the advert's own words
     checks: tuple[str, ...] = ()
+    unread: bool = False  # the site does tell, but this advert was stored before rolematch looked
 
 
 def section_in(description):
@@ -88,6 +91,9 @@ def _addresses(text):
 
 def _piece(words, title, name):
     bare = words.strip().strip(QUOTES)
+    if not A_TITLE.fullmatch(bare) and len(bare.split()) <= 7:
+        # Adverts are typed in a hurry: "postion tittle" means the position title. A phrase with other words in it still never matches.
+        bare = " ".join((get_close_matches(w.lower(), TITLE_WORDS, 1, 0.8) or [w])[0] if len(w) > 4 else w for w in bare.split())
     if A_TITLE.fullmatch(bare):
         return title
     if A_NAME.fullmatch(bare):
@@ -96,7 +102,7 @@ def _piece(words, title, name):
 
 
 def _subject(text, title, name):
-    for rule in SUBJECT_RULES:
+    for number, rule in enumerate(SUBJECT_RULES):
         found = rule.search(text)
         if not found:
             continue
@@ -111,6 +117,8 @@ def _subject(text, title, name):
         if filled != parts:
             filled = [f"[{p.strip()}]" if n % 2 == 0 and re.fullmatch(r"(?:the |your |preferred )*(?:location|city|state|phone number|years? of experience)", p.strip(), re.I)
                       else p for n, p in enumerate(filled)]
+        elif number == 2 and re.fullmatch(r"[a-z' ]+", words):
+            return f"[{words[:298]}]"  # not in quotes and all in small letters, so it describes the subject and is not one
         return "".join(filled)[:300]
     return ""
 
@@ -145,6 +153,9 @@ def for_job(job, name=""):
     how = how_to_apply(job.title, job.description, job.apply_text, name)
     if not how.way and job.apply_text is None and job.listings:
         from .sources import SOURCES  # here, because the sites use this module too
+        if any(SOURCES[listing.source].tells_how for listing in job.listings if listing.source in SOURCES):
+            return replace(how, unread=True, checks=("rolematch has not read yet how this employer wants to be answered. It will on one of its next visits "
+                                                     "to the site. Until then, open the advert to see",))
         # These sites send you on to the employer from their own page, so the link is the answer.
         return replace(how, way="site", site=SOURCES[job.listings[0].source].credit)
     return how
