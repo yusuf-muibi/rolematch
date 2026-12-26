@@ -1,5 +1,6 @@
 import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,9 +10,11 @@ from sqlalchemy.orm import Session
 from app import auth
 from app.collect import collect_one
 from app.db import get_session, utcnow
+from app.draft import FIELDS
 from app.main import app
 from app.models import Job
-from app.web import ago, last_day
+from app.roles import ROLES
+from app.web import ROLE_NAMES, ago, last_day
 from tests.test_collect import raw, source
 
 KEY = "test-key"
@@ -46,7 +49,7 @@ def web(visitor):
 
 def listed(response):
     assert response.status_code == 200, response.text
-    return re.findall(r'<h2><a href="/jobs/\d+">(.*?)</a>', response.text)
+    return re.findall(r'<h3><a href="/jobs/\d+">(.*?)</a>', response.text)
 
 
 def some_jobs(now):
@@ -113,13 +116,67 @@ def test_the_browser_session_does_not_open_the_api(web):
 def test_best_fit_first_and_filters(web, add):
     add(*some_jobs(utcnow()))
     page = web.get("/")
-    assert listed(page) == ["Backend Engineer", "Data Analyst", "Project Manager"]
-    assert "3 jobs, best fit first" in page.text and "From jobicy" in page.text.replace("Jobicy", "jobicy")
+    assert listed(page) == ["Backend Engineer", "Data Analyst"]
+    assert "2 jobs, best fit first" in page.text and "From jobicy" in page.text.replace("Jobicy", "jobicy")
     assert listed(web.get("/?role=data_analyst")) == ["Data Analyst"]
-    assert listed(web.get("/?reach=closed")) == ["AI Engineer"]
-    assert listed(web.get("/?q=manager")) == ["Project Manager"]
+    assert listed(web.get("/?reach=closed&role=any")) == ["AI Engineer"]
+    assert listed(web.get("/?q=analyst")) == ["Data Analyst"]
     assert listed(web.get("/?min_score=70")) == ["Backend Engineer"]
     assert "No open job fits" in web.get("/?q=nothing-like-this").text
+
+
+def test_only_the_roles_on_the_list_until_others_are_asked_for(web, add):
+    add(*some_jobs(utcnow()), raw("5", title="Frontend Developer", description="React, HTML and CSS"))
+    page = web.get("/")
+    assert listed(page) == ["Backend Engineer", "Data Analyst"]
+    others = re.search(r'<a href="([^"]+)">2 more in other roles</a>', page.text)[1].replace("&amp;", "&")
+    everything = web.get(others)
+    assert set(listed(everything)) == {"Backend Engineer", "Data Analyst", "Project Manager", "Frontend Developer"}
+    assert "more in other roles" not in everything.text
+    assert listed(web.get("/?role=frontend_engineer")) == ["Frontend Developer"]
+    assert "Your roles</option>" in page.text and '<optgroup label="Not on your list">' in page.text
+
+
+def test_skills_to_learn_come_only_from_the_roles_on_the_list(web, add):
+    add(raw("1", description="Python and Kafka"), raw("2", company="B", description="Python and Kafka"),
+        *(raw(str(n), title="Frontend Developer", company=f"F{n}", description="React and Figma") for n in (3, 4)))
+    asked = web.get("/").text.split("Asked for most, not on your list")[1]
+    assert "Kafka" in asked and "Figma" not in asked
+
+
+def test_a_search_that_only_other_roles_answer_says_so(web, add):
+    add(raw(), raw("5", title="Frontend Developer", description="React"))
+    page = web.get("/?q=frontend")
+    assert listed(page) == [] and "No open job in your roles fits these filters" in page.text
+    link = re.search(r'<a href="([^"]+)">Show 1 in other roles</a>', page.text)[1].replace("&amp;", "&")
+    assert listed(web.get(link)) == ["Frontend Developer"]
+    # Nothing else can reach 90, so there is nothing to offer.
+    assert "other roles" not in web.get("/?q=frontend&min_score=90").text
+
+
+def test_two_people_see_their_own_jobs_from_the_same_code(web, add, monkeypatch, tmp_path):
+    add(raw("1", description="Python and Git"),
+        raw("2", title="Frontend Developer", description="React, Next.js, Tailwind CSS, HTML and CSS. 3 years of experience"))
+    mine = tmp_path / "profile.toml"
+    mine.write_text('degree = "bachelor"\n[[roles]]\nname = "frontend_engineer"\nyears = 4\n[skills]\n'
+                    '"Next.js" = "strong"\n"Tailwind CSS" = "strong"\nHTML = "strong"\n')
+    assert listed(web.get("/")) == ["Backend Engineer"]
+    monkeypatch.setenv("ROLEMATCH_PROFILE", str(mine))
+    page = web.get("/")
+    assert listed(page) == ["Frontend Developer"] and "Full marks" in page.text and "Front end developer" in page.text
+
+
+def test_without_a_profile_every_role_is_listed(web, add, monkeypatch, tmp_path):
+    monkeypatch.setenv("ROLEMATCH_PROFILE", str(tmp_path / "none.toml"))
+    add(*some_jobs(utcnow()))
+    page = web.get("/")
+    assert len(listed(page)) == 3 and "All roles</option>" in page.text and "optgroup" not in page.text
+
+
+def test_every_role_has_a_name_everywhere():
+    assert set(ROLES) == set(ROLE_NAMES) == set(FIELDS)
+    example = Path("profile.example.toml").read_text(encoding="utf-8")
+    assert all(name in example for name in ROLES)
 
 
 @pytest.mark.parametrize("query", ["role=pilot", "reach=moon", "min_score=abc", "min_score=-5", "min_score=²",

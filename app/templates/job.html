@@ -1,63 +1,76 @@
 {% extends "base.html" %}
-{% from "parts.html" import bar %}
+{% from "parts.html" import scale, where %}
+{% set place = "matches" %}
+{% set when, soon = closing %}
 {% block title %}{{ job.title }}, rolematch{% endblock %}
-{% block main %}
+{# On a phone the score and the buttons come straight after the title, not after a long advert. #}
+{% block layout %}
+<main class="split">
+<div class="pane" id="work" tabindex="-1">
 <p class="back"><a href="/">All matches</a></p>
-<h1>{{ job.title }}</h1>
-<p class="company">{{ job.company }}{% if job.location %}, {{ job.location }}{% endif %}</p>
-<p class="facts">
-  <span class="reach {{ job.reach }}">{{ reach_names[job.reach] }}</span>
-  <span>{{ role_names[job.role] }}</span>
-  {% if job.salary %}<span>{{ job.salary }}</span>{% endif %}
-  {% if job.posted_at %}<span>Posted {{ job.posted_at | day }}</span>{% endif %}
-  {% if job.expires_at %}<span>{{ "Closed" if ended else "Closes" }} {{ job.expires_at | last_day }}</span>{% endif %}
-</p>
+<h1 class="job">{{ job.title }}</h1>
+<p class="company"><b>{{ job.company }}</b>{% if job.location %}, {{ job.location }}{% endif %}</p>
 {% if ended %}<p class="notice">This job no longer accepts applications.</p>{% endif %}
-<p class="links">
-  {% for l in job.listings %}
-  <a class="button" href="{{ l.url }}" target="_blank" rel="noopener noreferrer">Open on {{ sources[l.source].credit }}</a>
-  {% endfor %}
-  {% if application %}<a class="button plain" href="/applications/{{ application.id }}">Your application: {{ status_names[application.status] | lower }}</a>
-  {% elif not ended %}<a class="button plain" href="/jobs/{{ job.id }}/draft">Draft an application</a>{% endif %}
-</p>
+<dl class="sheet">
+  <div><dt>Where</dt><dd>{{ where(job) }}</dd></div>
+  <div><dt>Role</dt><dd>{{ role_names[job.role] }}</dd></div>
+  {% if job.salary %}<div><dt>Salary</dt><dd>{{ job.salary }}</dd></div>{% endif %}
+  {% if job.posted_at %}<div><dt>Posted</dt><dd>{{ job.posted_at | short }}</dd></div>{% endif %}
+  {% if when %}<div><dt>{{ "Closed" if ended else "Closes" }}</dt><dd{% if soon %} class="soon"{% endif %}>{{ when.split(" ", 1)[1] | first_up }}</dd></div>{% endif %}
+</dl>
+</div>
 
+<aside class="you" aria-label="How you measure up">
+  {% if match %}
+  <h2 class="total">{{ match.score }} <span>out of 100</span></h2>
+  {{ scale(match) }}
+  {% if match.certainty == "low" %}<p class="flag"><b>Low certainty,</b> so read the advert yourself. {{ match.doubts | join(". ") }}.</p>{% endif %}
+  {% for warning in match.warnings %}<p class="flag">{{ warning }}</p>{% endfor %}
+  {% else %}
+  <h2>This job is not scored</h2>
+  <p class="aim">{{ problem }}</p>
+  {% endif %}
+  <p class="actions">
+    {% if application %}<a class="button" href="/applications/{{ application.id }}">Your application: {{ status_names[application.status] | lower }}</a>
+    {% elif not ended %}<a class="button" href="/jobs/{{ job.id }}/draft">Draft an application</a>{% endif %}
+    {% for l in job.listings %}
+    <a class="button plain" href="{{ l.url }}" target="_blank" rel="noopener noreferrer">Open on {{ sources[l.source].credit }}</a>
+    {% endfor %}
+  </p>
+  {% if match %}
+  <dl class="parts">
+    {% for part in match.parts %}
+    <div><dt>{{ part.name | capitalize }}</dt> <dd class="points">{{ part.points }} of {{ part.out_of }}</dd> <dd>{{ part.reason }}</dd></div>
+    {% endfor %}
+  </dl>
+  {% endif %}
+</aside>
+
+<div class="pane rest">
+<div class="spread">
 {% if match %}
-<section aria-labelledby="why">
-  <h2 id="why">{{ match.score }} out of 100</h2>
-  {% if match.certainty == "low" %}<p>Low certainty, so read the advert yourself. {{ match.doubts | join(". ") }}.</p>{% endif %}
-  {% for warning in match.warnings %}<p class="notice">{{ warning }}</p>{% endfor %}
-  <table>
-    <thead><tr><th scope="col">Part</th><th scope="col">Points</th><th scope="col">Why</th></tr></thead>
-    <tbody>
-      {% for part in match.parts %}
-      <tr><th scope="row">{{ part.name | capitalize }}</th>
-        <td class="points">{{ part.points }} of {{ part.out_of }} {{ bar(part.points, part.out_of) }}</td>
-        <td>{{ part.reason }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  <div class="columns">
-    <div><h3>You have</h3>
-      {% if match.matches %}<ul>{% for m in match.matches %}
-        <li>{{ m.skill }} <small>{{ m.level }}{% if m.shown_by != m.skill %}, shown by {{ m.shown_by }}{% endif %}{% if not m.required %}, optional{% endif %}</small></li>
-      {% endfor %}</ul>{% else %}<p>Nothing found.</p>{% endif %}</div>
-    <div><h3>Gaps</h3>
-      {% if match.gaps %}<ul>{% for g in match.gaps %}
-        <li>{{ g.skill }}{% if not g.required %} <small>optional</small>{% endif %}</li>
-      {% endfor %}</ul>{% else %}<p>None found.</p>{% endif %}</div>
-  </div>
+<section class="columns" aria-label="Skills">
+  <div><h2>You have</h2>
+    {% if match.matches %}<ul class="plain">{% for m in match.matches %}
+      <li><b>{{ m.skill }}</b> <small>{{ m.level }}{% if m.shown_by != m.skill %}, shown by {{ m.shown_by }}{% endif %}{% if not m.required %}, optional{% endif %}</small></li>
+    {% endfor %}</ul>{% else %}<p>Nothing found.</p>{% endif %}</div>
+  <div><h2>Gaps</h2>
+    {% if match.gaps %}<ul class="plain">{% for g in match.gaps %}
+      <li><b>{{ g.skill }}</b>{% if not g.required %} <small>optional</small>{% endif %}</li>
+    {% endfor %}</ul>{% else %}<p>None found.</p>{% endif %}</div>
   {% if match.unknown %}
-  <h3>Not recognised</h3>
-  <p>The advert also requires these, but rolematch does not know them, so check them yourself.</p>
-  <ul>{% for name in match.unknown %}<li>{{ name }}</li>{% endfor %}</ul>
+  <div><h2>Not recognised</h2>
+    <p>The advert also requires these, but rolematch does not know them, so check them yourself.</p>
+    <ul class="plain">{% for name in match.unknown %}<li>{{ name }}</li>{% endfor %}</ul></div>
   {% endif %}
 </section>
-{% else %}
-<p class="notice"><strong>This job is not scored.</strong> {{ problem }}</p>
 {% endif %}
 
-<section aria-labelledby="advert">
+<section class="advert" aria-labelledby="advert">
   <h2 id="advert">The advert</h2>
-  <div class="advert">{{ job.description or "The site gave no description." }}</div>
+  <div class="prose">{{ job.description or "The site gave no description." }}</div>
 </section>
+</div>
+</div>
+</main>
 {% endblock %}

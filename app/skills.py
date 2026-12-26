@@ -29,6 +29,19 @@ SKILLS = {
     "React": ("frontend", r"\bReact(?:\.?js)?\b(?! to\b)|\breactjs\b"),
     "Angular": ("frontend", r"\bangular\b"),
     "Vue": ("frontend", r"\bvue(?:\.?js)?\b"),
+    "Next.js": ("frontend", r"\bnext\.?js\b"),
+    "Svelte": ("frontend", r"\bsvelte(?:kit)?\b"),
+    "jQuery": ("frontend", r"\bjquery\b"),
+    "Redux": ("state", r"\bredux\b"),
+    "HTML": ("markup", r"\bx?html ?5?\b"),
+    "CSS": ("css", r"(?<!tailwind )\bcss ?3?\b"),
+    "Tailwind CSS": ("styling", r"\btailwind(?: ?css)?\b"),
+    "Sass": ("styling", r"\bsass\b|\bscss\b"),
+    "Bootstrap": ("styling", r"\bBootstrap\b(?= ?\d|\s*[,/);.]|\s+(?:or|and|framework)\b|$)"),
+    "Responsive design": ("responsive", r"\bresponsive (?:web ?|mobile |ui |user )*(?:designs?|layouts?|sites?|pages?|interfaces?|uis?|app(?:lication)?s?)\b"),
+    "Web accessibility": ("accessibility", r"\bwcag\b|\b(?:web|digital) accessibility\b|\baccessibility (?:standards?|guidelines?|best practices?)\b"),
+    "WordPress": ("cms", r"\bword ?press\b"),
+    "Figma": ("design", r"\bfigma\b"),
 
     "SQL": ("sql", r"\bsql\b"),
     "PostgreSQL": ("database", r"\bpostgres(?:ql)?\b"),
@@ -128,7 +141,8 @@ SKILLS = {
     "Scrum Master certificate": ("scrumcert", r"\bcsm\b|\bpsm\b|\bcertified scrum ?master\b"),
     "CBAP": ("bacert", r"\bcbap\b|\bccba\b|\becba\b"),
 }
-EXACT_CASE = {"Go", "R", "Rust", "Scala", "Spring", "React", "REST APIs", "RAG", "Spark", "Excel", "Amplitude"}
+EXACT_CASE = {"Go", "R", "Rust", "Scala", "Spring", "React", "REST APIs", "RAG", "Spark", "Excel", "Amplitude",
+              "Bootstrap"}
 
 KINDS = {name: kind for name, (kind, _) in SKILLS.items()}
 PATTERNS = {name: re.compile(pattern, 0 if name in EXACT_CASE else re.I)
@@ -141,6 +155,9 @@ IMPLIES = {
     "PostgreSQL": ["SQL"], "MySQL": ["SQL"], "SQL Server": ["SQL"], "Oracle Database": ["SQL"],
     "FastAPI": ["Python", "REST APIs"], "Django": ["Python"], "Flask": ["Python"], "pandas": ["Python"],
     "Kubernetes": ["Docker"], "TypeScript": ["JavaScript"], "Scrum": ["Agile"],
+    "React": ["JavaScript"], "Next.js": ["React", "JavaScript"], "Vue": ["JavaScript"], "Svelte": ["JavaScript"],
+    "Angular": ["TypeScript", "JavaScript"], "jQuery": ["JavaScript"], "Redux": ["JavaScript"],
+    "Tailwind CSS": ["CSS"], "Sass": ["CSS"], "Bootstrap": ["CSS"],
     "RAG": ["Large language models"], "Deep learning": ["Machine learning"],
     "Power BI": ["Data visualisation"], "Tableau": ["Data visualisation"],
 }

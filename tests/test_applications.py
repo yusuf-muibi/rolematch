@@ -246,7 +246,7 @@ def test_from_draft_to_follow_up_in_the_browser(web, page, clock):  # noqa: F811
     assert page.save().status_code == 303
     assert web.get(f"{page.job}/draft").headers["location"] == page.home
     assert "Your application: draft" in web.get(page.job).text
-    assert '<span class="status">Draft</span>' in web.get("/").text
+    assert '<p class="status">Draft</p>' in web.get("/").text
     assert "Waiting for your approval" in web.get("/applications").text
 
     assert page.send("text", **{**TEXT, "email": "My own words"}, approve="yes").status_code == 303
@@ -263,7 +263,7 @@ def test_from_draft_to_follow_up_in_the_browser(web, page, clock):  # noqa: F811
     assert page.send("follow-up", action="done").status_code == 303
     assert "Followed up" in page.read() and "due" not in re.sub("<[^>]+>", "", web.get("/").text)
     assert page.send("follow-up", action="plan", on="2027-01-05").status_code == 303
-    assert "Follow up 5 Jan 2027" in page.read()
+    assert "Follow up 5 Jan 2027" in re.sub("<[^>]+>", "", page.read())
     assert page.send("follow-up", action="none").status_code == 303
     assert page.send("status", status="rejected").status_code == 303
     assert "Finished" in web.get("/applications").text
@@ -302,7 +302,8 @@ def test_words_typed_by_the_user_cannot_put_code_in_a_page(web, page):  # noqa: 
     page.save(subject=attack, email=attack, cover_letter=attack)
     page.send("status", status="approved", note=attack)
     for path in (page.home, "/applications"):
-        assert "<script" not in web.get(path).text
+        ours, rest = re.subn(r'<script src="/static/copy\.js\?v=[0-9a-f]{10}" defer></script>', "", web.get(path).text)[::-1]
+        assert "<script" not in rest and ours == (path == page.home)  # our own file, once, and nothing else
 
 
 @pytest.mark.parametrize("method, path", [

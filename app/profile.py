@@ -57,6 +57,10 @@ class Profile(BaseModel):
             raise ValueError("each skill may appear once")
         return named
 
+    @property
+    def wants(self):
+        return [role.name for role in self.roles]
+
     def level_of(self, skill):
         """(level, the skill that proves it). Knowing PostgreSQL shows SQL."""
         best = (self.skills[skill], skill) if skill in self.skills else (None, "")

@@ -27,19 +27,20 @@ Everything of yours is in the `private` folder and the `.env` file, which git ig
 
 ## What works now
 
-* Reads jobs from three sites and keeps six kinds of role: backend engineer, AI engineer, data scientist, data analyst, business analyst and project manager.
+* Reads jobs from three sites and keeps seven kinds of role: backend engineer (with full stack), front end developer (with web developer), AI engineer, data scientist, data analyst, business analyst and project manager.
+* Shows only the roles on your own list, so two people can use the same code for different work. The other roles are one click away.
 * Marks whether someone in Nigeria can take each job, and shows the words in the advert that decided it.
 * Joins the same job found on several sites into one, keeping every link.
 * Scores each job out of 100 against a CV profile, and shows the matches, the gaps, anything it does not recognise and the reason for every point.
 * Respects each site's limit on visits, even after a restart, a crash or two runs at once.
-* Shows the matches in a private web dashboard that works on a phone, with search and filters.
+* Shows the matches in a private web dashboard with search and filters, for a computer or a phone, in light or dark.
 * Drafts an email and a cover letter for a job, using only facts you wrote down yourself.
 * Keeps each application you approve, records what happened to it, and says when to follow up.
 * Serves the same results through a private API.
 
 ![The dashboard with invented jobs, best fit first](docs/dashboard.png)
 
-The picture shows invented jobs scored against the invented person in `profile.example.toml`.
+The picture shows invented jobs scored against the invented person in `profile.example.toml`. The number grows with the fit. The line beside each job is 100 points long, split the way [the score](#how-a-job-is-scored) is split, and filled as far as the points were earned. Green always means you: your profile and the points you earned. Yellow means a date is close.
 
 | Mark | Meaning |
 |---|---|
@@ -61,7 +62,7 @@ The picture shows invented jobs scored against the invented person in `profile.e
 
 The rules are plain and use no AI, so the same advert and profile always get the same score. "Python, Go or Java" counts as one request that any of the three meets. Knowing PostgreSQL counts as knowing SQL, and the result says so. A job closed to Nigeria never passes 20. When an advert says too little, the skills part stays near the middle and the result is marked `low` certainty.
 
-Each kind of role has its own years. Years in AI engineering do not count for a data scientist job unless your profile lists data science too.
+Each kind of role has its own years. Years in AI engineering do not count for a data scientist job unless your profile lists data science too. A job in a role that is not on your list can still be opened, but it earns nothing for experience or role, so it stays at 65 or below.
 
 An advert can also ask for things rolematch does not know, such as SAP. They are listed as not recognised, so you can check them yourself. They count as half, which can lower a score but never raise it. Certainty becomes `low` when they are a third or more of what is asked, or when one of them is a certificate. The page gives the reason.
 
@@ -139,7 +140,7 @@ curl -H "Authorization: Bearer $ROLEMATCH_API_KEY" "localhost:8000/api/jobs?role
 | `GET /health` | Whether the app and its database are up. No key needed |
 | `GET /api/jobs` | Jobs still accepting applications, newest first. `closed` jobs appear only with `reach=closed`. Filters: `role`, `reach`, `q`, `include_expired`, `limit`, `offset` |
 | `GET /api/jobs/{id}` | One job with its full description |
-| `GET /api/matches` | Open jobs with their scores, best first. Filters: `role`, `reach`, `min_score`, `limit`, `offset` |
+| `GET /api/matches` | Open jobs in the roles on your list with their scores, best first. Name another `role` to see it. Filters: `role`, `reach`, `min_score`, `limit`, `offset` |
 | `GET /api/jobs/{id}/match` | The score for one job, with matches and gaps |
 | `GET /api/jobs/{id}/draft` | An email and cover letter for one job, and what to check first |
 | `GET /api/applications` | Your applications, follow ups first. Filters: `status`, `due=true` |
@@ -176,8 +177,8 @@ CVs, contact details and API keys stay out of this repository. Your profile live
 
 Applications you save are stored in your own database, with the name and contact details written in them. Choose a database only you can open.
 
-The browser cookie holds a signed end date, not the key. Signing out clears it from that browser, and changing the key ends every session. Away from your own computer the cookie needs HTTPS. The pages run no scripts and load nothing from other sites.
+The browser cookie holds a signed end date, not the key. Signing out clears it from that browser, and changing the key ends every session. Away from your own computer the cookie needs HTTPS. The pages load nothing from other sites and work without scripts. The one script is rolematch's own, and only adds the copy buttons.
 
 ## License
 
-MIT
+MIT. The typefaces, Fahkwang and Radio Canada, are under the SIL Open Font License, kept beside them in `app/static/fonts`.

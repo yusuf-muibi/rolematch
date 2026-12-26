@@ -18,18 +18,32 @@ ROLES = {
     "backend_engineer": r"""\bback\ ?end\b
         |\b(software|python|django|flask|fastapi|api|platform|full\ ?stack|node|node\ js)\ (engineer|developer|programmer)\b
         |\bsoftware\ (engineering|development)\b
-        |\b(engineer|developer)\b.*\b(back\ ?end|python|full\ ?stack)\b|\bprogrammer\b""",
+        |\b(engineer|developer)\b.*\b(back\ ?end|python|full\ ?stack)\b|\bprogrammer\b
+        |\b(full\ ?stack|(python|django|flask|fastapi|node)\b.*\bweb)\b.*\b(engineer|developer)\b""",
+    # Last, so a title that names both ends stays with the back end, as full stack work does.
+    "frontend_engineer": r"""\bfront\ ?end\b.*\b(engineer|developer|programmer|architect|(tech|technical|team)\ lead)\b
+        |\b(engineer|developer|programmer|architect)\b.*\bfront\ ?end\b
+        |\bweb\ ((and|&)\ )?mobile\b.*\b(engineer|developer)\b
+        |\b(web|website|web\ ?app(lication)?s?|ui|ux|react|react\ ?js|next\ ?js|vue|vue\ ?js|angular|angular\ ?js|svelte
+        |javascript|typescript|js|wordpress|webflow|shopify)\ (engineer|developer|programmer|architect)\b""",
 }
 ROLES = {name: re.compile(p, re.X) for name, p in ROLES.items()}
 
 # Real job titles that share a word with a wanted role but are different work.
 NOT_WANTED = re.compile(
     r"\b(construction|civil|site|firmware|mobile|building|quantity|architectural|solar|electrical|mechanical"
-    r"|front ?end|android|ios|sales|account)\b"
+    r"|android|ios|sales|account)\b"
+    r"|^(?!.*\b(full ?stack|back ?end)\b).*\bfront ?end\b"
+)
+# "Front end" is also an early stage of oil and gas projects (FEED), and a part of a radio or a chip.
+NOT_FRONT_END = re.compile(
+    r"\b(construction|civil|firmware|solar|electrical|mechanical|structural|piping|process engineer|feed"
+    r"|engineering design|analog|rf|asic|fpga|sales)\b"
+    r"|^(?!.*\bweb\b).*\b(mobile|android|ios|react native|flutter)\b"
 )
 TEACHING = re.compile(r"\b(professor|lecturer|teacher|tutor|instructor|trainer)\b")
 NOT_WANTED_FOR = {"project_manager": NOT_WANTED, "backend_engineer": NOT_WANTED,
-                  "ai_engineer": NOT_WANTED, "data_scientist": NOT_WANTED,
+                  "ai_engineer": NOT_WANTED, "data_scientist": NOT_WANTED, "frontend_engineer": NOT_FRONT_END,
                   "business_analyst": re.compile(r"\b(sales|business development)\b")}
 
 

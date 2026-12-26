@@ -1,19 +1,36 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="{{ theme }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="color-scheme" content="{{ {"auto": "light dark"}.get(theme, theme) }}">
 <title>{% block title %}rolematch{% endblock %}</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="{{ icon }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ style }}">
+{% block script %}{% endblock %}
 </head>
 <body>
 {% block body %}
-<header class="top">
-  <nav aria-label="Main"><a class="name" href="/">rolematch</a> <a href="/applications">Applications</a></nav>
-  <form method="post" action="/logout"><button class="quiet">Sign out</button></form>
-</header>
-<main>{% block main %}{% endblock %}</main>
+<a class="skip" href="#work">Skip to the page</a>
+<div class="desk">
+  <header class="index">
+    <a class="name" href="/">rolematch</a>
+    <nav class="places" aria-label="Main">
+      <a href="/"{% if place == "matches" %} aria-current="page"{% endif %}>Matches</a>
+      <a href="/applications"{% if place == "applications" %} aria-current="page"{% endif %}>Applications</a>
+    </nav>
+    {% block index %}{% endblock %}
+    <div class="tools">
+      {% include "theme.html" %}
+      <form method="post" action="/logout"><button class="link">Sign out</button></form>
+    </div>
+  </header>
+  {% block layout %}
+  <main class="pane" id="work" tabindex="-1">{% block main %}{% endblock %}</main>
+  {% block you %}{% endblock %}
+  {% endblock %}
+</div>
 {% endblock %}
 </body>
 </html>

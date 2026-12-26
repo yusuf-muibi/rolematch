@@ -87,7 +87,8 @@ def test_matches_best_first(api, monkeypatch):
     assert api.get(f"/api/matches?min_score={best['match']['score']}").json()["total"] == 1
     second = api.get("/api/matches?limit=1&offset=1").json()
     assert second["total"] == 2 and titles_of(second) == ["Data Analyst"]
-    closed = api.get("/api/matches?reach=closed").json()["jobs"]
+    assert api.get("/api/matches?reach=closed").json()["total"] == 0  # that role is not on this person's list
+    closed = api.get("/api/matches?reach=closed&role=ai_engineer").json()["jobs"]
     assert [j["match"]["score"] <= 20 for j in closed] == [True]
 
 

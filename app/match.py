@@ -118,7 +118,7 @@ def _doubts(advert, unknown):
 
 def score(job, profile):
     advert = read_advert(job.title, job.description, job.years_min)
-    order = [r.name for r in profile.roles]
+    order = profile.wants
     role = profile.roles[order.index(job.role)] if job.role in order else None
 
     unknown = _unknown(job, advert)
@@ -165,7 +165,7 @@ def main(argv=None):
         print(error)
         return 1
     with Session(get_engine()) as session:
-        ranked = rank(session.scalars(open_jobs(utcnow())), profile)
+        ranked = rank(session.scalars(open_jobs(utcnow(), roles=profile.wants)), profile)
         for job, match in ranked[:top]:
             note = "  (low certainty)" if match.certainty == "low" else ""
             print(f"{match.score:3}  {job.title}, {job.company}{note}")
@@ -179,7 +179,7 @@ def main(argv=None):
             for warning in match.warnings:
                 print(f"     Warning: {warning}")
             print(f"     {job.listings[0].url}\n")
-    print(f"{len(ranked)} open jobs scored")
+    print(f"{len(ranked)} open jobs scored, in the roles on your list")
     return 0
 
 

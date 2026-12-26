@@ -1,0 +1,6 @@
+<form class="theme" method="post" action="/theme">
+  <input type="hidden" name="back" value="{{ here }}">
+  <fieldset><legend>Theme</legend>
+  {% for value, name in themes.items() %}<button class="link" name="theme" value="{{ value }}" aria-pressed="{{ "true" if theme == value else "false" }}">{{ name }}</button>{% endfor %}
+  </fieldset>
+</form>

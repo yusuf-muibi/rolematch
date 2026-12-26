@@ -1,12 +1,22 @@
-{% macro bar(points, out_of) %}<svg class="bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="6"/><rect class="fill" width="{{ (100 * points / out_of) | round(1) }}" height="6"/></svg>{% endmacro %}
+{# The score as a line 100 long. Each box is as wide as that part counts, and filled as far as it was earned. #}
+{% macro scale(match) %}<svg class="scale" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+  {%- for box in match | marks %}<rect class="lost" x="{{ box.x }}" width="{{ box.width }}" height="10"/>
+  {%- if box.got %}<rect class="got" x="{{ box.x }}" width="{{ box.got }}" height="10"/>{% endif %}{% endfor -%}
+</svg>{% endmacro %}
 
 {% macro text_fields(text, locked=False) %}
-  <label for="subject">Email subject</label>
-  <input id="subject" name="subject" value="{{ text.subject }}"{% if locked %} readonly{% endif %}>
-  <label for="email">Email</label>
-  <textarea id="email" name="email" rows="16"{% if locked %} readonly{% endif %}>
-{{ text.email }}</textarea>
-  <label for="cover_letter">Cover letter</label>
-  <textarea id="cover_letter" name="cover_letter" rows="26"{% if locked %} readonly{% endif %}>
-{{ text.cover_letter }}</textarea>
+  <div class="field"><label for="subject">Email subject</label>
+  <input id="subject" name="subject" value="{{ text.subject }}"{% if locked %} readonly data-copy="Copy subject"{% endif %}></div>
+  <div class="pair">
+  <div class="field"><label for="email">Email</label>
+  <textarea id="email" name="email" rows="16"{% if locked %} readonly data-copy="Copy email"{% endif %}>
+{{ text.email }}</textarea></div>
+  <div class="field"><label for="cover_letter">Cover letter</label>
+  <textarea id="cover_letter" name="cover_letter" rows="26"{% if locked %} readonly data-copy="Copy letter"{% endif %}>
+{{ text.cover_letter }}</textarea></div>
+  </div>
 {% endmacro %}
+
+{% macro where(job) %}<span class="reach {{ job.reach }}">{{ reach_names[job.reach] }}</span>{% endmacro %}
+
+{% macro some(items, limit=6) %}{{ items[:limit] | join(", ") }}{% if items | length > limit %} and {{ items | length - limit }} more{% endif %}{% endmacro %}
