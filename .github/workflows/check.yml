@@ -28,3 +28,19 @@ jobs:
       - run: alembic upgrade head
       - run: alembic check
       - run: pytest -q
+  # A new copy must start with one command on the computers people really have.
+  start:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      ROLEMATCH_TEST_START: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q tests/test_start.py

@@ -144,7 +144,7 @@ def test_pages_keep_the_filters(web, add):
 
 def test_an_empty_database_says_what_to_do(web):
     page = web.get("/").text
-    assert "python -m app.collect" in page and page.count("not read yet") == 3
+    assert "takes a few minutes" in page and page.count("not read yet") == 3
 
 
 def test_a_site_that_failed_is_shown(web, add):

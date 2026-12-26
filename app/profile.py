@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from .roles import ROLES
 from .skills import IMPLIES, SKILLS
 
+ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PATH = "private/profile.toml"
 LEVELS = {"strong": 1.0, "working": 0.8, "learning": 0.4}
 BY_LOWER = {name.lower(): name for name in SKILLS}
@@ -65,16 +66,26 @@ class Profile(BaseModel):
         return best
 
 
+def is_example(path, data, example):
+    """True for a copy of the invented example that nobody has edited yet."""
+    example = ROOT / example
+    return (example.exists() and path.resolve() != example
+            and data == tomllib.loads(example.read_text(encoding="utf-8")))
+
+
 def load_profile(path=None):
     path = Path(path or os.environ.get("ROLEMATCH_PROFILE") or DEFAULT_PATH)
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        data = tomllib.loads(path.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         raise ProfileError("No CV profile found. Copy profile.example.toml to private/profile.toml") from None
     except (OSError, UnicodeDecodeError):
         raise ProfileError("The CV profile could not be read") from None
     except tomllib.TOMLDecodeError:
         raise ProfileError("The CV profile is not valid TOML") from None
+    if is_example(path, data, "profile.example.toml"):
+        raise ProfileError("The CV profile still describes the invented example person. "
+                           f"Open {path} in a text editor, describe your own CV, save it and refresh this page")
     try:
         return Profile(**data)
     except ValidationError as error:
